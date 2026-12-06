@@ -65,7 +65,6 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
             view.translatesAutoresizingMaskIntoConstraints = false
             content.addSubview(view)
         }
-        let top = (window.contentLayoutGuide as? NSLayoutGuide)?.topAnchor ?? content.topAnchor
         NSLayoutConstraint.activate([
             bar.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 90),  // after the traffic lights
             bar.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -12),
@@ -73,7 +72,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
             stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 14),
             stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -10),
             stack.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -12),
-            stack.topAnchor.constraint(equalTo: top, constant: 2),
+            stack.topAnchor.constraint(equalTo: glass.topAnchor, constant: 48),  // just under the pills (centre 26, height 28)
         ])
         stack.wantsLayer = true
 
