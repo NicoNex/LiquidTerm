@@ -33,17 +33,32 @@ struct Theme: Decodable {
     static let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("LiquidTerm/Themes", isDirectory: true)
 
-    /// Built-in themes, then every valid *.json in the themes folder (read once at launch).
+    /// Built-in themes, then every valid theme file in the themes folder (read once at launch):
+    /// *.json, *.itermcolors, or Ghostty themes (no extension or *.conf).
     static let all: [Theme] = builtIn + custom()
 
     private static func custom() -> [Theme] {
-        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-        return files.filter { $0.pathExtension == "json" }.sorted { $0.path < $1.path }.compactMap { url in
-            do { return try JSONDecoder().decode(Theme.self, from: Data(contentsOf: url)) } catch {
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil,
+                                                                  options: .skipsHiddenFiles)) ?? []
+        return files.sorted { $0.path < $1.path }.compactMap { url in
+            do { return try load(url) } catch {
                 NSLog("LiquidTerm: skipping theme %@: %@", url.lastPathComponent, "\(error)")
                 return nil
             }
         }
+    }
+
+    /// nil for files that are not themes; throws for theme files that do not parse.
+    private static func load(_ url: URL) throws -> Theme? {
+        let name = url.deletingPathExtension().lastPathComponent
+        let single: Palette
+        switch url.pathExtension {
+        case "json": return try JSONDecoder().decode(Theme.self, from: Data(contentsOf: url))
+        case "itermcolors": single = try Palette(itermcolors: Data(contentsOf: url))
+        case "", "conf": single = try Palette(ghostty: String(contentsOf: url, encoding: .utf8))
+        default: return nil
+        }
+        return Theme(name: name, light: single, dark: single)
     }
 
     func palette(for appearance: NSAppearance) -> Palette {
@@ -83,12 +98,136 @@ struct Theme: Decodable {
             dark: Palette(bg: "1a1b26", fg: "c0caf5", cursor: "c0caf5", selection: "33467c", ansi: [
                 "15161e", "f7768e", "9ece6a", "e0af68", "7aa2f7", "bb9af7", "7dcfff", "a9b1d6",
                 "414868", "f7768e", "9ece6a", "e0af68", "7aa2f7", "bb9af7", "7dcfff", "c0caf5"])),
+        Theme(
+            name: "Dracula",
+            light: Palette(bg: "282a36", fg: "f8f8f2", cursor: "f8f8f2", selection: "44475a", ansi: [
+                "21222c", "ff5555", "50fa7b", "f1fa8c", "bd93f9", "ff79c6", "8be9fd", "f8f8f2",
+                "6272a4", "ff6e6e", "69ff94", "ffffa5", "d6acff", "ff92df", "a4ffff", "ffffff"]),
+            dark: Palette(bg: "282a36", fg: "f8f8f2", cursor: "f8f8f2", selection: "44475a", ansi: [
+                "21222c", "ff5555", "50fa7b", "f1fa8c", "bd93f9", "ff79c6", "8be9fd", "f8f8f2",
+                "6272a4", "ff6e6e", "69ff94", "ffffa5", "d6acff", "ff92df", "a4ffff", "ffffff"])),
+        Theme(
+            name: "Nord",
+            light: Palette(bg: "e5e9f0", fg: "414858", cursor: "7bb3c3", selection: "d8dee9", ansi: [
+                "3b4252", "bf616a", "96b17f", "c5a565", "81a1c1", "b48ead", "7bb3c3", "a5abb6",
+                "4c566a", "bf616a", "96b17f", "c5a565", "81a1c1", "b48ead", "82afae", "eceff4"]),
+            dark: Palette(bg: "2e3440", fg: "d8dee9", cursor: "eceff4", selection: "eceff4", ansi: [
+                "3b4252", "bf616a", "a3be8c", "ebcb8b", "81a1c1", "b48ead", "88c0d0", "e5e9f0",
+                "596377", "bf616a", "a3be8c", "ebcb8b", "81a1c1", "b48ead", "8fbcbb", "eceff4"])),
+        Theme(
+            name: "One",
+            light: Palette(bg: "fafafa", fg: "383a42", cursor: "526fff", selection: "d0dffc", ansi: [
+                "000000", "de3e35", "3f953a", "d2b67c", "2f5af3", "950095", "0184bc", "bbbbbb",
+                "000000", "de3e35", "3f953a", "d2b67c", "2f5af3", "a00095", "0184bc", "ffffff"]),
+            dark: Palette(bg: "21252b", fg: "abb2bf", cursor: "528bff", selection: "323844", ansi: [
+                "21252b", "e06c75", "98c379", "e5c07b", "61afef", "c678dd", "56b6c2", "abb2bf",
+                "767676", "e06c75", "98c379", "e5c07b", "61afef", "c678dd", "56b6c2", "abb2bf"])),
+        Theme(
+            name: "Solarized",
+            light: Palette(bg: "fdf6e3", fg: "657b83", cursor: "657b83", selection: "eee8d5", ansi: [
+                "073642", "dc322f", "859900", "b58900", "268bd2", "d33682", "2aa198", "bbb5a2",
+                "002b36", "cb4b16", "586e75", "657b83", "839496", "6c71c4", "93a1a1", "fdf6e3"]),
+            dark: Palette(bg: "002b36", fg: "839496", cursor: "839496", selection: "073642", ansi: [
+                "073642", "dc322f", "859900", "b58900", "268bd2", "d33682", "2aa198", "eee8d5",
+                "335e69", "cb4b16", "586e75", "657b83", "839496", "6c71c4", "93a1a1", "fdf6e3"])),
+        Theme(
+            name: "Rosé Pine",
+            light: Palette(bg: "faf4ed", fg: "575279", cursor: "575279", selection: "dfdad9", ansi: [
+                "f2e9e1", "b4637a", "286983", "ea9d34", "56949f", "907aa9", "d7827e", "575279",
+                "9893a5", "b4637a", "286983", "ea9d34", "56949f", "907aa9", "d7827e", "575279"]),
+            dark: Palette(bg: "191724", fg: "e0def4", cursor: "e0def4", selection: "403d52", ansi: [
+                "26233a", "eb6f92", "31748f", "f6c177", "9ccfd8", "c4a7e7", "ebbcba", "e0def4",
+                "6e6a86", "eb6f92", "31748f", "f6c177", "9ccfd8", "c4a7e7", "ebbcba", "e0def4"])),
+        Theme(
+            name: "Kanagawa",
+            light: Palette(bg: "f2ecbc", fg: "545464", cursor: "43436c", selection: "545464", ansi: [
+                "1f1f28", "c84053", "6f894e", "77713f", "4d699b", "b35b79", "597b75", "545464",
+                "8a8980", "d7474b", "6e915f", "836f4a", "6693bf", "624c83", "5e857a", "43436c"]),
+            dark: Palette(bg: "1f1f28", fg: "dcd7ba", cursor: "dcd7ba", selection: "dcd7ba", ansi: [
+                "090618", "c34043", "76946a", "c0a36e", "7e9cd8", "957fb8", "6a9589", "c8c093",
+                "727169", "e82424", "98bb6c", "e6c384", "7fb4ca", "938aa9", "7aa89f", "dcd7ba"])),
+        Theme(
+            name: "Everforest",
+            light: Palette(bg: "efebd4", fg: "5c6a72", cursor: "f57d26", selection: "eaedc8", ansi: [
+                "7a8478", "e67e80", "9ab373", "c1a266", "7fbbb3", "d699b6", "83c092", "b2af9f",
+                "a6b0a0", "f85552", "8da101", "dfa000", "3a94c5", "df69ba", "35a77c", "fffbef"]),
+            dark: Palette(bg: "232a2e", fg: "d3c6aa", cursor: "e69875", selection: "543a48", ansi: [
+                "7a8478", "e67e80", "a7c080", "dbbc7f", "7fbbb3", "d699b6", "83c092", "f2efdf",
+                "a6b0a0", "f85552", "8da101", "dfa000", "3a94c5", "df69ba", "35a77c", "fffbef"])),
+        Theme(
+            name: "GitHub",
+            light: Palette(bg: "ffffff", fg: "1f2328", cursor: "0969da", selection: "1f2328", ansi: [
+                "1f2328", "cf222e", "116329", "4d2d00", "0969da", "8250df", "1b7c83", "59636e",
+                "393f46", "a40e26", "1a7f37", "633c01", "218bff", "a475f9", "3192aa", "818b98"]),
+            dark: Palette(bg: "0d1117", fg: "f0f6fc", cursor: "2f81f7", selection: "f0f6fc", ansi: [
+                "2f3742", "ff7b72", "3fb950", "d29922", "58a6ff", "be8fff", "39c5cf", "f0f6fc",
+                "656c76", "ffa198", "56d364", "e3b341", "79c0ff", "d2a8ff", "56d4dd", "ffffff"])),
+        Theme(
+            name: "Ayu",
+            light: Palette(bg: "f8f9fa", fg: "5c6166", cursor: "ffaa33", selection: "035bd6", ansi: [
+                "000000", "ea6c6d", "6cbf43", "eca944", "3199e1", "9e75c7", "46ba94", "bababa",
+                "686868", "f07171", "86b300", "f2ae49", "399ee6", "a37acc", "4cbf99", "d1d1d1"]),
+            dark: Palette(bg: "0b0e14", fg: "bfbdb6", cursor: "e6b450", selection: "409fff", ansi: [
+                "11151c", "ea6c73", "7fd962", "f9af4f", "53bdfa", "cda1fa", "90e1c6", "c7c7c7",
+                "686868", "f07178", "aad94c", "ffb454", "59c2ff", "d2a6ff", "95e6cb", "ffffff"])),
+        Theme(
+            name: "Monokai Pro",
+            light: Palette(bg: "faf4f2", fg: "29242a", cursor: "706b6e", selection: "bfb9ba", ansi: [
+                "faf4f2", "e14775", "269d69", "cc7a0a", "e16032", "7058be", "1c8ca8", "29242a",
+                "a59fa0", "e14775", "269d69", "cc7a0a", "e16032", "7058be", "1c8ca8", "29242a"]),
+            dark: Palette(bg: "2d2a2e", fg: "fcfcfa", cursor: "c1c0c0", selection: "5b595c", ansi: [
+                "2d2a2e", "ff6188", "a9dc76", "ffd866", "fc9867", "ab9df2", "78dce8", "fcfcfa",
+                "727072", "ff6188", "a9dc76", "ffd866", "fc9867", "ab9df2", "78dce8", "fcfcfa"])),
     ]
 
     /// The theme picked in Settings or the View menu, shared by every window.
     static var current: Theme {
         get { all.first { $0.name == UserDefaults.standard.string(forKey: Settings.Key.theme) } ?? all[0] }
         set { UserDefaults.standard.set(newValue.name, forKey: Settings.Key.theme) }
+    }
+}
+
+extension Palette {
+    /// Ghostty theme: `palette = N=#rrggbb`, `background = …`, `foreground = …`, `cursor-color = …`,
+    /// `selection-background = …` (the `#` is optional).
+    init(ghostty text: String) throws {
+        var kv: [String: String] = [:]
+        for line in text.split(whereSeparator: \.isNewline) {
+            let p = line.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+            guard p.count == 2 else { continue }
+            guard p[0] == "palette" else { kv[p[0]] = p[1]; continue }
+            let q = p[1].split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+            if q.count == 2 { kv["palette " + q[0]] = q[1] }
+        }
+        try self.init(checking: kv["background"], kv["foreground"], kv["cursor-color"], kv["selection-background"],
+                      (0..<16).map { kv["palette \($0)"] })
+    }
+
+    /// iTerm2 .itermcolors plist: "Ansi N Color", "Background Color", … with "Red/Green/Blue Component" in 0–1.
+    init(itermcolors data: Data) throws {
+        let plist = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] ?? [:]
+        // shortcut: ignores "Color Space" and treats components as sRGB; convert if P3 themes look off.
+        func color(_ key: String) -> String? {
+            guard let c = plist[key] as? [String: Any] else { return nil }
+            let v = ["Red", "Green", "Blue"].compactMap { c["\($0) Component"] as? Double }
+            return v.count == 3 ? v.map { String(format: "%02x", Int((min(max($0, 0), 1) * 255).rounded())) }.joined() : nil
+        }
+        try self.init(checking: color("Background Color"), color("Foreground Color"), color("Cursor Color"),
+                      color("Selection Color"), (0..<16).map { color("Ansi \($0) Color") })
+    }
+
+    /// Validates hex colors; a missing cursor falls back to fg, a missing selection to bright black.
+    private init(checking bg: String?, _ fg: String?, _ cursor: String?, _ selection: String?, _ ansi: [String?]) throws {
+        func hex(_ s: String?) -> String? {
+            guard let s else { return nil }
+            let h = s.hasPrefix("#") ? String(s.dropFirst()) : s
+            return h.count == 6 && h.allSatisfy(\.isHexDigit) ? h.lowercased() : nil
+        }
+        let a = ansi.compactMap(hex)
+        guard let bg = hex(bg), let fg = hex(fg), a.count == 16 else {
+            throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: "needs background, foreground and 16 palette colors"])
+        }
+        self.init(bg: bg, fg: fg, cursor: hex(cursor) ?? fg, selection: hex(selection) ?? a[8], ansi: a)
     }
 }
 
