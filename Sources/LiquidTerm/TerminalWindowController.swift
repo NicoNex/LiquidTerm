@@ -6,6 +6,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
     static var all: [TerminalWindowController] = []
 
     private let glass = NSGlassEffectView()
+    private let content = NSView()  // over the glass; its theme-coloured fill is the opacity setting
     private let stack = NSView()  // holds every tab's terminal; only the selected one is visible
     private let strip = TabStrip()
     private var tabs: [TerminalTab] = []
@@ -60,8 +61,10 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         // rounded edges, while the tint keeps the text readable.
         glass.cornerRadius = 16
         window.contentView = glass
-        let content = NSView()
         glass.contentView = content
+        content.wantsLayer = true
+        content.layer?.cornerRadius = 16
+        content.layer?.cornerCurve = .continuous
 
         let bar = TabBarHost(rootView: TabBar(
             strip: strip,
@@ -126,8 +129,10 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         guard let terminal = selected?.terminal ?? tabs.first?.terminal else { return }
         let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
         let bg = NSColor(hex: Theme.current.palette(for: terminal.effectiveAppearance).bg)
-        // The tint is what keeps text readable over any desktop; Reduce Transparency makes it solid.
-        glass.tintColor = bg.withAlphaComponent(reduce ? 1 : applied?.glassOpacity ?? 0.5)
+        // The glass's tint only colours it and barely changes how much shows through, so a fill
+        // over the glass sets the opacity, linearly. Reduce Transparency makes it solid.
+        glass.tintColor = bg.withAlphaComponent(0.3)
+        content.layer?.backgroundColor = bg.withAlphaComponent(reduce ? 1 : applied?.glassOpacity ?? 0.5).cgColor
     }
 
     // MARK: Tabs

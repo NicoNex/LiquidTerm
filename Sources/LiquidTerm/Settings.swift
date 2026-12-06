@@ -7,7 +7,8 @@ import SwiftUI
 /// so the menu items and the Settings window need no other wiring.
 struct Settings: Equatable {
     enum Key {
-        static let theme = "theme", clearGlass = "clearGlass", glassOpacity = "glassOpacity"
+        static let theme = "theme", clearGlass = "clearGlass"
+        static let glassOpacity = "glassOpacity", clearGlassOpacity = "clearGlassOpacity"  // one tint per style
         static let fontFamily = "fontFamily", fontSize = "fontSize"
         static let optionAsMeta = "optionAsMeta"
         static let appearance = "appearance"  // "auto", "light" or "dark"; app-wide, so not in Settings
@@ -17,14 +18,15 @@ struct Settings: Equatable {
     }
     static let defaultFontSize = 13.0
 
-    var theme: String, clearGlass: Bool, glassOpacity: Double
+    var theme: String, clearGlass: Bool
+    var glassOpacity: Double  // of the current style
     var fontFamily: String, fontSize: Double
     var optionAsMeta: Bool
     var cursorShape: String, cursorBlink: Bool, scrollback: Int, bell: String
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
-            Key.theme: Theme.defaultName, Key.clearGlass: false, Key.glassOpacity: 0.5,
+            Key.theme: Theme.defaultName, Key.clearGlass: false, Key.glassOpacity: 0.5, Key.clearGlassOpacity: 0.6,
             Key.fontFamily: "", Key.fontSize: defaultFontSize,
             Key.optionAsMeta: false, Key.appearance: "auto",
             Key.cursorShape: "Block", Key.cursorBlink: false, Key.scrollback: 10_000,
@@ -38,7 +40,7 @@ struct Settings: Equatable {
         let d = UserDefaults.standard
         return Settings(
             theme: d.string(forKey: Key.theme) ?? "", clearGlass: d.bool(forKey: Key.clearGlass),
-            glassOpacity: d.double(forKey: Key.glassOpacity),
+            glassOpacity: d.double(forKey: d.bool(forKey: Key.clearGlass) ? Key.clearGlassOpacity : Key.glassOpacity),
             fontFamily: d.string(forKey: Key.fontFamily) ?? "", fontSize: d.double(forKey: Key.fontSize),
             optionAsMeta: d.bool(forKey: Key.optionAsMeta),
             cursorShape: d.string(forKey: Key.cursorShape) ?? "", cursorBlink: d.bool(forKey: Key.cursorBlink),
@@ -89,7 +91,8 @@ struct SettingsView: View {
     @AppStorage(Settings.Key.appearance) private var appearance = "auto"
     @AppStorage(Settings.Key.theme) private var theme = Theme.defaultName
     @AppStorage(Settings.Key.clearGlass) private var clearGlass = false
-    @AppStorage(Settings.Key.glassOpacity) private var glassOpacity = 0.5
+    @AppStorage(Settings.Key.glassOpacity) private var frostedOpacity = 0.5
+    @AppStorage(Settings.Key.clearGlassOpacity) private var clearOpacity = 0.6
     @AppStorage(Settings.Key.fontFamily) private var fontFamily = ""
     @AppStorage(Settings.Key.fontSize) private var fontSize = Settings.defaultFontSize
     @AppStorage(Settings.Key.optionAsMeta) private var optionAsMeta = false
@@ -118,7 +121,7 @@ struct SettingsView: View {
                 }
                 .pickerStyle(.segmented)
                 LabeledContent("Opacity") {
-                    Slider(value: $glassOpacity, in: 0.05...1)
+                    Slider(value: clearGlass ? $clearOpacity : $frostedOpacity, in: 0.05...1)
                 }
             }
             Section("Text") {
