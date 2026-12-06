@@ -11,9 +11,9 @@ The whole window is Apple's Liquid Glass, so your desktop shows through and bend
 [**Download the latest release**](https://github.com/NicoNex/LiquidTerm/releases/latest) · macOS 26 Tahoe or later · Apple silicon
 
 [![Build](https://github.com/NicoNex/LiquidTerm/actions/workflows/release.yml/badge.svg)](https://github.com/NicoNex/LiquidTerm/actions/workflows/release.yml)
-[![Release](https://img.shields.io/github/v/release/NicoNex/LiquidTerm)](https://github.com/NicoNex/LiquidTerm/releases/latest)
+[![Latest build](https://img.shields.io/github/v/release/NicoNex/LiquidTerm?label=latest%20build&color=brightgreen)](https://github.com/NicoNex/LiquidTerm/releases/latest)
 [![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue.svg)](LICENSE)
-![Platform: macOS 26+](https://img.shields.io/badge/macOS-26%2B-black?logo=apple)
+![Platform: macOS 26+ on Apple silicon](https://img.shields.io/badge/macOS_26+-Apple_silicon-0A84FF?logo=apple&logoColor=white)
 
 <img src="docs/screenshots/frosted-dark.jpg" alt="LiquidTerm terminal window with frosted Liquid Glass over a colourful wallpaper, Catppuccin theme, three tabs" width="880">
 
