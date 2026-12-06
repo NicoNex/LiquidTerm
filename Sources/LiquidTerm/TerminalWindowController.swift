@@ -28,6 +28,15 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         controller.showWindow(nil)
     }
 
+    /// Opens a window around a tab torn off another one; its shell keeps running.
+    static func open(adopting tab: TerminalTab, at topLeft: NSPoint) {
+        let controller = TerminalWindowController()
+        all.append(controller)
+        controller.window?.setFrameTopLeftPoint(topLeft)
+        controller.adopt(tab)
+        controller.showWindow(nil)
+    }
+
     init() {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 760, height: 480),
@@ -58,7 +67,9 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
             strip: strip,
             select: { [weak self] in self?.select($0) },
             close: { [weak self] id in self?.tabs.first { $0.id == id }.map { self?.close($0) } },
-            add: { [weak self] in self?.newTab(nil) }))
+            add: { [weak self] in self?.newTab(nil) },
+            move: { [weak self] in self?.move($0, to: $1) },
+            tearOff: { [weak self] in self?.tearOff($0) }))
         bar.safeAreaRegions = []  // it sits inside the titlebar on purpose
 
         for view in [stack, bar] as [NSView] {
@@ -113,8 +124,10 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
 
     // MARK: Tabs
 
-    private func addTab(cwd: String?) {
-        let tab = TerminalTab(cwd: cwd)
+    private func addTab(cwd: String?) { adopt(TerminalTab(cwd: cwd)) }
+
+    /// Takes in a new tab or one from another window; adding the view moves it out of the old stack.
+    private func adopt(_ tab: TerminalTab) {
         tab.terminal.translatesAutoresizingMaskIntoConstraints = false
         stack.addSubview(tab.terminal)
         NSLayoutConstraint.activate([
@@ -146,9 +159,26 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
     private func close(_ tab: TerminalTab) {
         guard let index = tabs.firstIndex(where: { $0 === tab }) else { return }
         tab.close()
-        tabs.remove(at: index)
+        detach(at: index)
+    }
+
+    /// Drops a tab without ending its shell; an emptied window closes with nothing left to kill.
+    private func detach(at index: Int) {
+        let tab = tabs.remove(at: index)
         if tabs.isEmpty { window?.close(); return }
         if strip.selected == tab.id { select(tabs[min(index, tabs.count - 1)].id) } else { refreshStrip() }
+    }
+
+    private func move(_ id: UUID, to index: Int) {
+        guard let from = tabs.firstIndex(where: { $0.id == id }), tabs.indices.contains(index) else { return }
+        tabs.insert(tabs.remove(at: from), at: index)
+        refreshStrip()
+    }
+
+    private func tearOff(_ id: UUID) {
+        guard let index = tabs.firstIndex(where: { $0.id == id }) else { return }
+        TerminalWindowController.open(adopting: tabs[index], at: NSEvent.mouseLocation)
+        detach(at: index)
     }
 
     private func refreshStrip() {
