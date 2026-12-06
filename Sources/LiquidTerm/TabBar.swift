@@ -1,0 +1,110 @@
+import SwiftUI
+
+/// What the tab bar shows; the window controller owns it and the sessions behind it.
+@Observable final class TabStrip {
+    struct Item: Identifiable, Equatable {
+        let id: UUID
+        var title: String
+    }
+    var items: [Item] = []
+    var selected: UUID?
+    var hovered: UUID?  // lives here: the Command Line Tools ship without SwiftUI's @State macro
+}
+
+/// Tab pills in the titlebar. Only the selected pill is glass, and it shares one glass identity,
+/// so switching tabs makes the glass slide and melt from pill to pill instead of blinking.
+struct TabBar: View {
+    let strip: TabStrip
+    let select: (UUID) -> Void
+    let close: (UUID) -> Void
+    let add: () -> Void
+    @Namespace private var glass
+
+    var body: some View {
+        GlassEffectContainer(spacing: 10) {
+            HStack(spacing: 2) {
+                ForEach(strip.items) { item in
+                    TabPill(title: item.title, isSelected: item.id == strip.selected,
+                            isHovered: item.id == strip.hovered, canClose: strip.items.count > 1,
+                            select: { select(item.id) }, close: { close(item.id) },
+                            hover: { strip.hovered = $0 ? item.id : nil }, glass: glass)
+                }
+                Button(action: add) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 12, weight: .semibold))
+                        .frame(width: 28, height: 28)
+                        .contentShape(.circle)
+                }
+                .buttonStyle(.plain)
+                .glassEffect(.clear.interactive(), in: .circle)
+                .padding(.leading, 6)
+                .help("New Tab (⌘T)")
+                .accessibilityLabel("New Tab")
+            }
+        }
+        .animation(.bouncy(duration: 0.4, extraBounce: 0.1), value: strip.selected)
+        .animation(.bouncy(duration: 0.4), value: strip.items)
+    }
+}
+
+private struct TabPill: View {
+    let title: String
+    let isSelected: Bool
+    let isHovered: Bool
+    let canClose: Bool
+    let select: () -> Void
+    let close: () -> Void
+    let hover: (Bool) -> Void
+    let glass: Namespace.ID
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Button(action: select) {
+                Text(title)
+                    .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(minWidth: 28)
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+
+            // Always laid out, so showing it never shifts the other pills.
+            let showsClose = canClose && (isHovered || isSelected)
+            Button(action: close) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 8, weight: .bold))
+                    .frame(width: 14, height: 14)
+                    .contentShape(.circle)
+            }
+            .buttonStyle(.plain)
+            .opacity(showsClose ? (isHovered ? 1 : 0.5) : 0)
+            .allowsHitTesting(showsClose)
+            .accessibilityHidden(!showsClose)
+            .accessibilityLabel("Close Tab")
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 28)
+        .frame(maxWidth: 200)
+        .foregroundStyle(isSelected ? .primary : .secondary)
+        .contentShape(.capsule)
+        .onTapGesture(perform: select)
+        .onHover(perform: hover)
+        .modifier(SelectionGlass(isSelected: isSelected, glass: glass))
+    }
+}
+
+private struct SelectionGlass: ViewModifier {
+    let isSelected: Bool
+    let glass: Namespace.ID
+
+    func body(content: Content) -> some View {
+        if isSelected {
+            content
+                .glassEffect(.regular.interactive(), in: .capsule)
+                .glassEffectID("selection", in: glass)
+        } else {
+            content
+        }
+    }
+}

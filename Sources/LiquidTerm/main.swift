@@ -20,7 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     @objc func newWindow(_ sender: Any?) { TerminalWindowController.open() }
     /// Reached only when no terminal window is key (otherwise the window controller handles it).
-    @objc func newWindowForTab(_ sender: Any?) { newWindow(sender) }
+    @objc func newTab(_ sender: Any?) { newWindow(sender) }
 
     @objc func selectTheme(_ sender: NSMenuItem) {
         if let theme = Theme.all.first(where: { $0.name == sender.title }) { Theme.current = theme }
@@ -85,9 +85,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         ])
         submenu("Shell", [
             item("New Window", #selector(newWindow(_:)), "n"),
-            item("New Tab", #selector(NSResponder.newWindowForTab(_:)), "t"),
+            item("New Tab", #selector(TerminalWindowController.newTab(_:)), "t"),
             .separator(),
-            item("Close Tab", #selector(NSWindow.performClose(_:)), "w"),
+            item("Close Tab", #selector(TerminalWindowController.closeTab(_:)), "w"),
+            item("Close Window", #selector(NSWindow.performClose(_:)), "w", [.command, .shift]),
         ])
         submenu("Edit", [
             item("Copy", #selector(NSText.copy(_:)), "c"),
@@ -119,10 +120,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"),
             item("Zoom", #selector(NSWindow.performZoom(_:))),
             .separator(),
-            item("Show Previous Tab", #selector(NSWindow.selectPreviousTab(_:)), "[", [.command, .shift]),
-            item("Show Next Tab", #selector(NSWindow.selectNextTab(_:)), "]", [.command, .shift]),
-            item("Move Tab to New Window", #selector(NSWindow.moveTabToNewWindow(_:))),
-            item("Merge All Windows", #selector(NSWindow.mergeAllWindows(_:))),
+            item("Show Previous Tab", #selector(TerminalWindowController.showPreviousTab(_:)), "[", [.command, .shift]),
+            item("Show Next Tab", #selector(TerminalWindowController.showNextTab(_:)), "]", [.command, .shift]),
             .separator(),
         ] + (1...9).map {
             item($0 == 9 ? "Select Last Tab" : "Select Tab \($0)",
