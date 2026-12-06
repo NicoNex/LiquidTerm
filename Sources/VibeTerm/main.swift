@@ -16,34 +16,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     @objc func newWindow(_ sender: Any?) { TerminalWindowController.open() }
     /// Reached only when no terminal window is key (otherwise the window controller handles it).
-    @objc func newWindowForTab(_ sender: Any?) { TerminalWindowController.open() }
+    @objc func newWindowForTab(_ sender: Any?) { newWindow(sender) }
 
-    @objc func selectTheme(_ sender: NSMenuItem) { Theme.current = Theme.all[sender.tag] }
+    @objc func selectTheme(_ sender: NSMenuItem) {
+        if let theme = Theme.all.first(where: { $0.name == sender.title }) { Theme.current = theme }
+    }
 
-    @objc func toggleFrostedGlass(_ sender: Any?) {
-        UserDefaults.standard.set(!UserDefaults.standard.bool(forKey: "frostedGlass"), forKey: "frostedGlass")
+    @objc func toggleClearGlass(_ sender: Any?) {
+        UserDefaults.standard.set(!UserDefaults.standard.bool(forKey: "clearGlass"), forKey: "clearGlass")
         NotificationCenter.default.post(name: .glassStyleChanged, object: nil)
     }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(selectTheme(_:)) {
-            item.state = Theme.all[item.tag].name == Theme.current.name ? .on : .off
-        } else if item.action == #selector(toggleFrostedGlass(_:)) {
-            item.state = UserDefaults.standard.bool(forKey: "frostedGlass") ? .on : .off
+            item.state = item.title == Theme.current.name ? .on : .off
+        } else if item.action == #selector(toggleClearGlass(_:)) {
+            item.state = UserDefaults.standard.bool(forKey: "clearGlass") ? .on : .off
         }
         return true
     }
 
     private func buildMenu() -> NSMenu {
         let main = NSMenu()
-        func submenu(_ title: String, _ items: [NSMenuItem]) -> NSMenu {
+        func holder(_ title: String, _ items: [NSMenuItem]) -> NSMenuItem {
             let menu = NSMenu(title: title)
             items.forEach(menu.addItem)
             let holder = NSMenuItem(title: title, action: nil, keyEquivalent: "")
             holder.submenu = menu
-            main.addItem(holder)
-            return menu
+            return holder
         }
+        func submenu(_ title: String, _ items: [NSMenuItem]) { main.addItem(holder(title, items)) }
         func item(_ title: String, _ action: Selector?, _ key: String = "",
                   _ mods: NSEvent.ModifierFlags = .command, tag: Int = 0) -> NSMenuItem {
             let i = NSMenuItem(title: title, action: action, keyEquivalent: key)
@@ -55,7 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let next = Int(NSFindPanelAction.next.rawValue)
         let prev = Int(NSFindPanelAction.previous.rawValue)
 
-        _ = submenu("VibeTerm", [
+        submenu("VibeTerm", [
             item("About VibeTerm", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
             .separator(),
             item("Hide VibeTerm", #selector(NSApplication.hide(_:)), "h"),
@@ -64,13 +66,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             .separator(),
             item("Quit VibeTerm", #selector(NSApplication.terminate(_:)), "q"),
         ])
-        _ = submenu("Shell", [
+        submenu("Shell", [
             item("New Window", #selector(newWindow(_:)), "n"),
             item("New Tab", #selector(NSResponder.newWindowForTab(_:)), "t"),
             .separator(),
             item("Close Tab", #selector(NSWindow.performClose(_:)), "w"),
         ])
-        _ = submenu("Edit", [
+        submenu("Edit", [
             item("Copy", #selector(NSText.copy(_:)), "c"),
             item("Paste", #selector(NSText.paste(_:)), "v"),
             item("Select All", #selector(NSResponder.selectAll(_:)), "a"),
@@ -81,23 +83,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             .separator(),
             item("Clear Scrollback", #selector(ThemedTerminalView.clearScrollback(_:)), "k"),
         ])
-        let themes = Theme.all.enumerated().map { item($0.element.name, #selector(selectTheme(_:)), tag: $0.offset) }
-        let view = submenu("View", [
+        // Hidden twin so Cmd-= works too (US layouts need Shift for "+").
+        let biggerAlias = item("Bigger", #selector(ThemedTerminalView.biggerFont(_:)), "=")
+        biggerAlias.isHidden = true
+        biggerAlias.allowsKeyEquivalentWhenHidden = true
+        submenu("View", [
             item("Bigger", #selector(ThemedTerminalView.biggerFont(_:)), "+"),
+            biggerAlias,
             item("Smaller", #selector(ThemedTerminalView.smallerFont(_:)), "-"),
             item("Default Font Size", #selector(ThemedTerminalView.defaultFontSize(_:)), "0"),
             .separator(),
-            item("Frosted Glass Rim", #selector(toggleFrostedGlass(_:))),
+            holder("Theme", Theme.all.map { item($0.name, #selector(selectTheme(_:))) }),
+            item("Clear Glass", #selector(toggleClearGlass(_:))),
             .separator(),
             item("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]),
         ])
-        let themeMenu = NSMenu(title: "Theme")
-        themes.forEach(themeMenu.addItem)
-        let themeHolder = NSMenuItem(title: "Theme", action: nil, keyEquivalent: "")
-        themeHolder.submenu = themeMenu
-        view.insertItem(themeHolder, at: 4)
-
-        let window = submenu("Window", [
+        let window = holder("Window", [
             item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"),
             item("Zoom", #selector(NSWindow.performZoom(_:))),
             .separator(),
@@ -110,7 +111,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             item($0 == 9 ? "Select Last Tab" : "Select Tab \($0)",
                  #selector(TerminalWindowController.selectTabByNumber(_:)), "\($0)", tag: $0)
         })
-        NSApp.windowsMenu = window
+        main.addItem(window)
+        NSApp.windowsMenu = window.submenu
         return main
     }
 }

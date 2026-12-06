@@ -65,17 +65,22 @@ extension Notification.Name {
     static let themeChanged = Notification.Name("VibeTermThemeChanged")
 }
 
+/// "rrggbb" to 8-bit components; malformed input yields black.
+private func rgb(_ hex: String) -> (r: UInt16, g: UInt16, b: UInt16) {
+    let v = UInt32(hex, radix: 16) ?? 0
+    return (UInt16(v >> 16 & 0xff), UInt16(v >> 8 & 0xff), UInt16(v & 0xff))
+}
+
 extension NSColor {
     convenience init(hex: String) {
-        let v = UInt32(hex, radix: 16) ?? 0
-        self.init(srgbRed: CGFloat(v >> 16 & 0xff) / 255, green: CGFloat(v >> 8 & 0xff) / 255,
-                  blue: CGFloat(v & 0xff) / 255, alpha: 1)
+        let c = rgb(hex)
+        self.init(srgbRed: CGFloat(c.r) / 255, green: CGFloat(c.g) / 255, blue: CGFloat(c.b) / 255, alpha: 1)
     }
 }
 
 extension SwiftTerm.Color {
     convenience init(hex: String) {
-        let full = UInt32(hex, radix: 16) ?? 0
-        self.init(red8: UInt16(full >> 16 & 0xff), green8: UInt16(full >> 8 & 0xff), blue8: UInt16(full & 0xff))
+        let c = rgb(hex)
+        self.init(red8: c.r, green8: c.g, blue8: c.b)
     }
 }
