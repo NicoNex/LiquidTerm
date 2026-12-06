@@ -6,6 +6,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Settings.registerDefaults()
+        Settings.applyAppearance()
+        NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil,
+                                               queue: .main) { _ in Settings.applyAppearance() }
         NSApp.mainMenu = buildMenu()
         TerminalWindowController.open()
         NSApp.activate()

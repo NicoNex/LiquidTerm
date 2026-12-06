@@ -7,6 +7,7 @@ final class TerminalTab: NSObject, LocalProcessTerminalViewDelegate {
     let terminal = ThemedTerminalView(frame: .zero)
     private(set) var cwd: String
     private var oscTitle = ""
+    private var cwdCheckPending = false
     var onChange: (() -> Void)?
     var onExit: (() -> Void)?
 
@@ -27,6 +28,34 @@ final class TerminalTab: NSObject, LocalProcessTerminalViewDelegate {
         // A leading "-" in argv[0] makes the shell a login shell, as Terminal.app does.
         terminal.startProcess(executable: shell, environment: env,
                               execName: "-" + (shell as NSString).lastPathComponent, currentDirectory: self.cwd)
+        // Most shells never send OSC 7, so after output settles read the folder from the process itself.
+        terminal.setProcessOutputHandler { [weak self] in
+            DispatchQueue.main.async { self?.scheduleCwdCheck() }
+        }
+    }
+
+    private func scheduleCwdCheck() {
+        guard !cwdCheckPending else { return }
+        cwdCheckPending = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            guard let self else { return }
+            cwdCheckPending = false
+            // The foreground job (e.g. a nested shell or vim), else the login shell.
+            let pgid = tcgetpgrp(terminal.process.childfd)
+            let pid = pgid > 0 ? pgid : terminal.process.shellPid
+            if let path = Self.workingDirectory(of: pid), path != cwd {
+                cwd = path
+                onChange?()
+            }
+        }
+    }
+
+    static func workingDirectory(of pid: pid_t) -> String? {
+        var info = proc_vnodepathinfo()
+        let size = Int32(MemoryLayout<proc_vnodepathinfo>.size)
+        guard pid > 0, proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &info, size) == size else { return nil }
+        let path = withUnsafeBytes(of: info.pvi_cdir.vip_path) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        return path.isEmpty ? nil : path
     }
 
     func close() {

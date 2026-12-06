@@ -8,6 +8,7 @@ struct Settings: Equatable {
         static let theme = "theme", clearGlass = "clearGlass", glassOpacity = "glassOpacity"
         static let fontFamily = "fontFamily", fontSize = "fontSize"
         static let optionAsMeta = "optionAsMeta", liquidDrag = "liquidDrag"
+        static let appearance = "appearance"  // "auto", "light" or "dark"; app-wide, so not in Settings
     }
     static let defaultFontSize = 13.0
 
@@ -19,7 +20,7 @@ struct Settings: Equatable {
         UserDefaults.standard.register(defaults: [
             Key.theme: Theme.all[0].name, Key.clearGlass: false, Key.glassOpacity: 0.5,
             Key.fontFamily: "", Key.fontSize: defaultFontSize,
-            Key.optionAsMeta: true, Key.liquidDrag: true,
+            Key.optionAsMeta: true, Key.liquidDrag: true, Key.appearance: "auto",
         ])
     }
 
@@ -41,12 +42,23 @@ struct Settings: Equatable {
         return .monospacedSystemFont(ofSize: fontSize, weight: .regular)
     }
 
+    /// nil follows the system; terminals recolour through viewDidChangeEffectiveAppearance.
+    static func applyAppearance() {
+        let name: NSAppearance.Name? = switch UserDefaults.standard.string(forKey: Key.appearance) {
+        case "light": .aqua
+        case "dark": .darkAqua
+        default: nil
+        }
+        if NSApp.appearance?.name != name { NSApp.appearance = name.flatMap(NSAppearance.init(named:)) }
+    }
+
     static let monospacedFamilies: [String] = NSFontManager.shared.availableFontFamilies.filter {
         NSFont(name: $0, size: 12)?.isFixedPitch == true
     }
 }
 
 struct SettingsView: View {
+    @AppStorage(Settings.Key.appearance) private var appearance = "auto"
     @AppStorage(Settings.Key.theme) private var theme = Theme.all[0].name
     @AppStorage(Settings.Key.clearGlass) private var clearGlass = false
     @AppStorage(Settings.Key.glassOpacity) private var glassOpacity = 0.5
@@ -58,6 +70,12 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section("Appearance") {
+                Picker("Mode", selection: $appearance) {
+                    Text("Auto").tag("auto")
+                    Text("Light").tag("light")
+                    Text("Dark").tag("dark")
+                }
+                .pickerStyle(.segmented)
                 Picker("Theme", selection: $theme) {
                     ForEach(Theme.all, id: \.name) { Text($0.name).tag($0.name) }
                 }
@@ -66,8 +84,8 @@ struct SettingsView: View {
                     Text("Clear").tag(true)
                 }
                 .pickerStyle(.segmented)
-                LabeledContent("Tint") {
-                    Slider(value: $glassOpacity, in: 0.2...0.95)
+                LabeledContent("Opacity") {
+                    Slider(value: $glassOpacity, in: 0.05...1)
                 }
                 Toggle("Liquid wobble while dragging", isOn: $liquidDrag)
             }
