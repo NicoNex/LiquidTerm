@@ -47,7 +47,9 @@ dmg: app
 	cp -R $(APP) .build/dmg/
 	ln -s /Applications .build/dmg/Applications
 	cp Resources/dmg-readme.txt ".build/dmg/Read Me First.txt"
-	hdiutil create -volname LiquidTerm -srcfolder .build/dmg -fs APFS -format UDZO -ov $(DMG)
+	@# diskutil image replaces the deprecated hdiutil create; hdiutil stays for systems without it.
+	diskutil image create from --format UDZO --volumeName LiquidTerm .build/dmg $(DMG) \
+	  || hdiutil create -volname LiquidTerm -srcfolder .build/dmg -fs APFS -format UDZO -ov $(DMG)
 
 run: app
 	open $(APP)
