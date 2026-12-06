@@ -131,7 +131,10 @@ struct SettingsView: View {
                     ForEach([1_000, 10_000, 100_000, 1_000_000], id: \.self) { Text("\($0.formatted()) lines").tag($0) }
                 }
                 Picker("Bell", selection: $bell) {
-                    ForEach(BellStyle.allCases, id: \.tagName) { Text($0.displayName).tag($0.tagName) }
+                    Text("Off").tag(BellStyle.none.tagName)
+                    Text("Sound").tag(BellStyle.sound.tagName)
+                    Text("Flash").tag(BellStyle.visual.tagName)
+                    Text("Sound + Flash").tag(BellStyle.soundAndVisual.tagName)
                 }
                 Toggle("Notify when a long command finishes in the background", isOn: $notifyLongCommands)
             }
