@@ -8,7 +8,7 @@
 
 The whole window is Apple's Liquid Glass, so your desktop shows through and bends at the edges. The text sits on a tinted layer that keeps it readable. Rendering runs on the GPU with Metal, and every Terminal.app shortcut you already know works.
 
-[**Download the latest release**](https://github.com/NicoNex/LiquidTerm/releases/latest) · macOS 26 Tahoe or later · Apple silicon and Intel
+[**Download the latest release**](https://github.com/NicoNex/LiquidTerm/releases/latest) · macOS 26 Tahoe or later · Apple silicon
 
 [![Build](https://github.com/NicoNex/LiquidTerm/actions/workflows/release.yml/badge.svg)](https://github.com/NicoNex/LiquidTerm/actions/workflows/release.yml)
 [![Release](https://img.shields.io/github/v/release/NicoNex/LiquidTerm)](https://github.com/NicoNex/LiquidTerm/releases/latest)
@@ -114,7 +114,7 @@ make run    # builds LiquidTerm.app and opens it
 make dmg    # LiquidTerm.dmg, the drag-to-Applications disk image
 ```
 
-`CONFIG=debug` builds a debug version. `UNIVERSAL=1` builds for Apple silicon and Intel together, which needs full Xcode. Pushing a `v*` tag makes GitHub Actions build the universal disk image and publish a release.
+`CONFIG=debug` builds a debug version. Every push to `main` makes GitHub Actions build the disk image and publish it as a new release.
 
 ## FAQ
 

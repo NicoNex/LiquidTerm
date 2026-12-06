@@ -3,19 +3,13 @@ CONFIG  ?= release
 APP     := LiquidTerm.app
 DMG     := LiquidTerm.dmg
 VERSION ?= 0.1
-# UNIVERSAL=1 builds for Apple silicon and Intel (needs full Xcode, as on the CI runner).
-ifeq ($(UNIVERSAL),1)
-SWIFTFLAGS := --arch arm64 --arch x86_64
-BIN     := .build/apple/Products/$(if $(filter release,$(CONFIG)),Release,Debug)/LiquidTerm
-else
-BIN     := .build/$(CONFIG)/LiquidTerm
-endif
+BIN     := .build/$(CONFIG)/LiquidTerm  # Apple silicon only
 
 .PHONY: all app dmg run clean
 all: app
 
 $(BIN): Package.swift $(wildcard Sources/LiquidTerm/*.swift)
-	swift build -c $(CONFIG) $(SWIFTFLAGS)
+	swift build -c $(CONFIG)
 
 app: $(BIN)
 	rm -rf $(APP)
