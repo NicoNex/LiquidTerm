@@ -1,24 +1,26 @@
-# VibeTerm build. `make app` builds VibeTerm.app, `make dmg` packs it into VibeTerm.dmg.
+# LiquidTerm build. `make app` builds LiquidTerm.app, `make dmg` packs it into LiquidTerm.dmg.
 CONFIG  ?= release
-APP     := VibeTerm.app
-DMG     := VibeTerm.dmg
+APP     := LiquidTerm.app
+DMG     := LiquidTerm.dmg
 VERSION := 0.1
-BIN     := .build/$(CONFIG)/VibeTerm
+BIN     := .build/$(CONFIG)/LiquidTerm
 
 .PHONY: all app dmg run clean
 all: app
 
-$(BIN): Package.swift $(wildcard Sources/VibeTerm/*.swift)
+$(BIN): Package.swift $(wildcard Sources/LiquidTerm/*.swift)
 	swift build -c $(CONFIG)
 
 app: $(BIN)
 	rm -rf $(APP)
-	mkdir -p $(APP)/Contents/MacOS
-	cp $(BIN) $(APP)/Contents/MacOS/VibeTerm
+	mkdir -p $(APP)/Contents/MacOS $(APP)/Contents/Resources
+	cp $(BIN) $(APP)/Contents/MacOS/LiquidTerm
+	cp Resources/AppIcon.icns $(APP)/Contents/Resources/
 	plutil -create xml1 $(APP)/Contents/Info.plist
-	plutil -insert CFBundleExecutable         -string VibeTerm              $(APP)/Contents/Info.plist
-	plutil -insert CFBundleIdentifier         -string dev.vibeterm.VibeTerm $(APP)/Contents/Info.plist
-	plutil -insert CFBundleName               -string VibeTerm              $(APP)/Contents/Info.plist
+	plutil -insert CFBundleExecutable         -string LiquidTerm              $(APP)/Contents/Info.plist
+	plutil -insert CFBundleIdentifier         -string dev.liquidterm.LiquidTerm $(APP)/Contents/Info.plist
+	plutil -insert CFBundleIconFile           -string AppIcon               $(APP)/Contents/Info.plist
+	plutil -insert CFBundleName               -string LiquidTerm              $(APP)/Contents/Info.plist
 	plutil -insert CFBundlePackageType        -string APPL                  $(APP)/Contents/Info.plist
 	plutil -insert CFBundleShortVersionString -string $(VERSION)            $(APP)/Contents/Info.plist
 	plutil -insert CFBundleVersion            -string $(VERSION)            $(APP)/Contents/Info.plist
@@ -33,7 +35,7 @@ dmg: app
 	mkdir -p .build/dmg
 	cp -R $(APP) .build/dmg/
 	ln -s /Applications .build/dmg/Applications
-	hdiutil create -volname VibeTerm -srcfolder .build/dmg -fs APFS -format UDZO -ov $(DMG)
+	hdiutil create -volname LiquidTerm -srcfolder .build/dmg -fs APFS -format UDZO -ov $(DMG)
 
 run: app
 	open $(APP)

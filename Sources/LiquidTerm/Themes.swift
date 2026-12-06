@@ -51,18 +51,11 @@ struct Theme {
                 "414868", "f7768e", "9ece6a", "e0af68", "7aa2f7", "bb9af7", "7dcfff", "c0caf5"])),
     ]
 
-    /// The theme picked in the View menu, shared by every window.
+    /// The theme picked in Settings or the View menu, shared by every window.
     static var current: Theme {
-        get { all.first { $0.name == UserDefaults.standard.string(forKey: "theme") } ?? all[0] }
-        set {
-            UserDefaults.standard.set(newValue.name, forKey: "theme")
-            NotificationCenter.default.post(name: .themeChanged, object: nil)
-        }
+        get { all.first { $0.name == UserDefaults.standard.string(forKey: Settings.Key.theme) } ?? all[0] }
+        set { UserDefaults.standard.set(newValue.name, forKey: Settings.Key.theme) }
     }
-}
-
-extension Notification.Name {
-    static let themeChanged = Notification.Name("VibeTermThemeChanged")
 }
 
 /// "rrggbb" to 8-bit components; malformed input yields black.

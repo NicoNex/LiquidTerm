@@ -1,4 +1,4 @@
-# VibeTerm
+# LiquidTerm
 
 macOS terminal with Liquid Glass. It needs macOS 26 or later.
 
@@ -10,8 +10,8 @@ macOS terminal with Liquid Glass. It needs macOS 26 or later.
 
 ## Build
 
-    make app    # VibeTerm.app (release; CONFIG=debug for a debug build)
-    make dmg    # VibeTerm.dmg, drag-to-Applications image
+    make app    # LiquidTerm.app (release; CONFIG=debug for a debug build)
+    make dmg    # LiquidTerm.dmg, drag-to-Applications image
     make run
 
 ## License

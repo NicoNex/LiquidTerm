@@ -1,7 +1,11 @@
 import AppKit
+import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
+    private var settingsWindow: NSWindow?
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Settings.registerDefaults()
         NSApp.mainMenu = buildMenu()
         TerminalWindowController.open()
         NSApp.activate()
@@ -23,15 +27,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     @objc func toggleClearGlass(_ sender: Any?) {
-        UserDefaults.standard.set(!UserDefaults.standard.bool(forKey: "clearGlass"), forKey: "clearGlass")
-        NotificationCenter.default.post(name: .glassStyleChanged, object: nil)
+        UserDefaults.standard.set(!Settings.load().clearGlass, forKey: Settings.Key.clearGlass)
+    }
+
+    @objc func showSettings(_ sender: Any?) {
+        if settingsWindow == nil {
+            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView()))
+            window.title = "Settings"
+            window.styleMask = [.titled, .closable]
+            window.isReleasedWhenClosed = false
+            window.center()
+            settingsWindow = window
+        }
+        settingsWindow?.makeKeyAndOrderFront(nil)
     }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(selectTheme(_:)) {
             item.state = item.title == Theme.current.name ? .on : .off
         } else if item.action == #selector(toggleClearGlass(_:)) {
-            item.state = UserDefaults.standard.bool(forKey: "clearGlass") ? .on : .off
+            item.state = Settings.load().clearGlass ? .on : .off
         }
         return true
     }
@@ -57,14 +72,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let next = Int(NSFindPanelAction.next.rawValue)
         let prev = Int(NSFindPanelAction.previous.rawValue)
 
-        submenu("VibeTerm", [
-            item("About VibeTerm", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
+        submenu("LiquidTerm", [
+            item("About LiquidTerm", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
             .separator(),
-            item("Hide VibeTerm", #selector(NSApplication.hide(_:)), "h"),
+            item("Settings…", #selector(showSettings(_:)), ","),
+            .separator(),
+            item("Hide LiquidTerm", #selector(NSApplication.hide(_:)), "h"),
             item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
             item("Show All", #selector(NSApplication.unhideAllApplications(_:))),
             .separator(),
-            item("Quit VibeTerm", #selector(NSApplication.terminate(_:)), "q"),
+            item("Quit LiquidTerm", #selector(NSApplication.terminate(_:)), "q"),
         ])
         submenu("Shell", [
             item("New Window", #selector(newWindow(_:)), "n"),

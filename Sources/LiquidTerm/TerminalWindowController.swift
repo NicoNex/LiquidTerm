@@ -11,6 +11,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, Loca
     private var lastOrigin = NSPoint.zero
     private var lastMoveTime = CACurrentMediaTime()
     private var cwd: String?
+    private var applied: Settings?
 
     static func open(in parent: NSWindow? = nil, cwd: String? = nil) {
         let controller = TerminalWindowController(cwd: cwd)
@@ -38,7 +39,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, Loca
         window.isReleasedWhenClosed = false  // the controller owns it
         // .automatic: Cmd-N makes a window, Cmd-T a tab (newWindowForTab), as in Terminal.app.
         window.tabbingMode = .automatic
-        window.tabbingIdentifier = "VibeTerm"
+        window.tabbingIdentifier = "LiquidTerm"
         window.title = "Terminal"
         window.minSize = NSSize(width: 320, height: 180)
         super.init(window: window)
@@ -62,41 +63,43 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, Loca
         ])
 
         terminal.processDelegate = self
-        terminal.onThemeApplied = { [weak self] palette in self?.applyGlass(palette) }
-        glass.style = UserDefaults.standard.bool(forKey: "clearGlass") ? .clear : .regular
-        terminal.applyTheme()
-        terminal.setFontSize(terminal.fontSize)
+        terminal.onThemeApplied = { [weak self] in self?.applyGlass() }
+        applySettings()
         try? terminal.setUseMetal(true)  // falls back to CoreGraphics if Metal is unavailable
 
         // The account's login shell, as Terminal.app uses; $SHELL is unreliable when launched from Finder.
         let shell = getpwuid(getuid()).flatMap { String(cString: $0.pointee.pw_shell) } ?? "/bin/zsh"
         var env = Terminal.getEnvironmentVariables(termName: "xterm-256color", trueColor: true)
-        env.append("TERM_PROGRAM=VibeTerm")
+        env.append("TERM_PROGRAM=LiquidTerm")
         let dir = cwd ?? FileManager.default.homeDirectoryForCurrentUser.path
         self.cwd = dir
         // A leading "-" in argv[0] makes the shell a login shell, as Terminal.app does.
         terminal.startProcess(executable: shell, environment: env,
                               execName: "-" + (shell as NSString).lastPathComponent, currentDirectory: dir)
 
-        NotificationCenter.default.addObserver(self, selector: #selector(themeChanged),
-                                               name: .themeChanged, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(glassStyleChanged),
-                                               name: .glassStyleChanged, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(applySettings),
+                                               name: UserDefaults.didChangeNotification, object: nil)
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    private func applyGlass(_ palette: Palette) {
-        let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
-        // Tint strong enough that text contrast holds over any desktop, light enough to see the glass.
-        glass.tintColor = NSColor(hex: palette.bg).withAlphaComponent(reduce ? 1 : (glass.style == .clear ? 0.62 : 0.5))
+    /// Reapplies only what changed: a font reset clears the selection and recolouring redraws everything.
+    @objc private func applySettings() {
+        let new = Settings.load()
+        guard new != applied else { return }
+        let old = applied
+        applied = new
+        glass.style = new.clearGlass ? .clear : .regular
+        terminal.optionAsMetaKey = new.optionAsMeta
+        if new.fontFamily != old?.fontFamily || new.fontSize != old?.fontSize { terminal.font = new.font }
+        if new.theme != old?.theme { terminal.applyTheme() } else { applyGlass() }
     }
 
-    @objc private func themeChanged() { terminal.applyTheme() }
-
-    @objc private func glassStyleChanged() {
-        glass.style = UserDefaults.standard.bool(forKey: "clearGlass") ? .clear : .regular
-        applyGlass(Theme.current.palette(for: terminal.effectiveAppearance))
+    private func applyGlass() {
+        let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+        let bg = NSColor(hex: Theme.current.palette(for: terminal.effectiveAppearance).bg)
+        // The tint is what keeps text readable over any desktop; Reduce Transparency makes it solid.
+        glass.tintColor = bg.withAlphaComponent(reduce ? 1 : applied?.glassOpacity ?? 0.5)
     }
 
     // MARK: Tabs
@@ -127,7 +130,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate, Loca
     func windowDidMove(_ notification: Notification) {
         guard let window, let layer = terminal.layer else { return }
         // Only real mouse drags wobble; tiling, tabbing and full screen also move the window.
-        guard NSEvent.pressedMouseButtons & 1 != 0,
+        guard applied?.liquidDrag == true, NSEvent.pressedMouseButtons & 1 != 0,
               !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
             lastOrigin = window.frame.origin
             return
@@ -194,15 +197,9 @@ enum LiquidDrag {
     }
 }
 
-extension Notification.Name {
-    static let glassStyleChanged = Notification.Name("VibeTermGlassStyleChanged")
-}
-
 /// The terminal view, recolored from the current theme whenever light/dark mode flips.
 final class ThemedTerminalView: LocalProcessTerminalView {
-    var onThemeApplied: ((Palette) -> Void)?
-    static let defaultFontSize = 13.0
-    private(set) var fontSize = UserDefaults.standard.object(forKey: "fontSize") as? Double ?? defaultFontSize
+    var onThemeApplied: (() -> Void)?
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
@@ -217,7 +214,7 @@ final class ThemedTerminalView: LocalProcessTerminalView {
         minimumContrastRatio = 3  // keeps e.g. ANSI white legible on light themes
         caretColor = NSColor(hex: p.cursor)
         selectedTextBackgroundColor = NSColor(hex: p.selection)
-        onThemeApplied?(p)
+        onThemeApplied?()
     }
 
     // MARK: Terminal.app shortcuts the view doesn't already handle
@@ -228,13 +225,12 @@ final class ThemedTerminalView: LocalProcessTerminalView {
         if terminalInputStateSnapshot()?.isAlternateBuffer == false { send(txt: "\u{0C}") }
     }
 
-    @objc func biggerFont(_ sender: Any?) { setFontSize(fontSize + 1) }
-    @objc func smallerFont(_ sender: Any?) { setFontSize(fontSize - 1) }
-    @objc func defaultFontSize(_ sender: Any?) { setFontSize(Self.defaultFontSize) }
+    @objc func biggerFont(_ sender: Any?) { setFontSize(Settings.load().fontSize + 1) }
+    @objc func smallerFont(_ sender: Any?) { setFontSize(Settings.load().fontSize - 1) }
+    @objc func defaultFontSize(_ sender: Any?) { setFontSize(Settings.defaultFontSize) }
 
-    func setFontSize(_ size: Double) {
-        fontSize = min(max(size, 8), 48)
-        UserDefaults.standard.set(fontSize, forKey: "fontSize")
-        font = .monospacedSystemFont(ofSize: fontSize, weight: .regular)
+    /// Global like Terminal.app's profile font: every window picks it up from UserDefaults.
+    private func setFontSize(_ size: Double) {
+        UserDefaults.standard.set(min(max(size, 8), 48), forKey: Settings.Key.fontSize)
     }
 }
