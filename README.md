@@ -6,8 +6,17 @@ macOS terminal with Liquid Glass. It needs macOS 26 or later.
 - The whole window is a tinted `NSGlassEffectView`. View › Clear Glass switches to the clear style, which refracts the edges more strongly.
 - Tabs are glass pills in the titlebar. The glass slides between pills when you switch tabs.
 - Terminal.app shortcuts: ⌘N, ⌘T, ⌘W, ⌘⇧W, ⌘⇧[ ⌘⇧], ⌘1–9, ⌘K, ⌘F, ⌘+ ⌘− ⌘0.
-- Settings (⌘,): theme, glass style and tint, font, Option as Meta, liquid drag.
-- Light and dark follow the system. Pick a theme in Settings or View › Theme.
+- Settings (⌘,): Auto/Light/Dark mode, theme, glass style and opacity, font, Option as Meta, liquid drag.
+- Pick a theme in Settings or View › Theme. Tab titles follow the shell's folder, or the title a program sets.
+- Custom themes: put JSON files in `~/Library/Application Support/LiquidTerm/Themes/`
+  (View › Theme › Open Themes Folder), then relaunch. Give `light`, `dark` or both;
+  colors are hex strings and `ansi` holds 16 of them:
+
+  ```json
+  {"name": "Mine", "dark": {"bg": "#1a1a1a", "fg": "#e0e0e0", "cursor": "#e0e0e0", "selection": "#444444",
+   "ansi": ["000000","cc3333","33cc33","cccc33","3366cc","cc33cc","33cccc","cccccc",
+            "666666","ff5555","55ff55","ffff55","5599ff","ff55ff","55ffff","ffffff"]}}
+  ```
 - Dragging the window makes the content wobble like liquid. This turns off with Reduce Motion.
 
 ## Build

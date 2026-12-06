@@ -60,7 +60,6 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
             close: { [weak self] id in self?.tabs.first { $0.id == id }.map { self?.close($0) } },
             add: { [weak self] in self?.newTab(nil) }))
         bar.safeAreaRegions = []  // it sits inside the titlebar on purpose
-        bar.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)  // pills shrink, not the window
 
         for view in [stack, bar] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
@@ -69,7 +68,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         let top = (window.contentLayoutGuide as? NSLayoutGuide)?.topAnchor ?? content.topAnchor
         NSLayoutConstraint.activate([
             bar.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 90),  // after the traffic lights
-            bar.trailingAnchor.constraint(lessThanOrEqualTo: content.trailingAnchor, constant: -12),
+            bar.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -12),
             bar.centerYAnchor.constraint(equalTo: glass.topAnchor, constant: 26),  // traffic-light row
             stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 14),
             stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -10),

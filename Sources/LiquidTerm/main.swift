@@ -29,6 +29,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if let theme = Theme.all.first(where: { $0.name == sender.title }) { Theme.current = theme }
     }
 
+    @objc func openThemesFolder(_ sender: Any?) {
+        try? FileManager.default.createDirectory(at: Theme.folder, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(Theme.folder)
+    }
+
     @objc func toggleClearGlass(_ sender: Any?) {
         UserDefaults.standard.set(!Settings.load().clearGlass, forKey: Settings.Key.clearGlass)
     }
@@ -114,7 +119,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             item("Smaller", #selector(ThemedTerminalView.smallerFont(_:)), "-"),
             item("Default Font Size", #selector(ThemedTerminalView.defaultFontSize(_:)), "0"),
             .separator(),
-            holder("Theme", Theme.all.map { item($0.name, #selector(selectTheme(_:))) }),
+            holder("Theme", Theme.all.map { item($0.name, #selector(selectTheme(_:))) }
+                + [.separator(), item("Open Themes Folder", #selector(openThemesFolder(_:)))]),
             item("Clear Glass", #selector(toggleClearGlass(_:))),
             .separator(),
             item("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]),

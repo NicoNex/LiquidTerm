@@ -23,11 +23,14 @@ struct TabBar: View {
     var body: some View {
         GlassEffectContainer(spacing: 10) {
             HStack(spacing: 2) {
-                ForEach(strip.items) { item in
-                    TabPill(title: item.title, isSelected: item.id == strip.selected,
-                            isHovered: item.id == strip.hovered, canClose: strip.items.count > 1,
-                            select: { select(item.id) }, close: { close(item.id) },
-                            hover: { strip.hovered = $0 ? item.id : nil }, glass: glass)
+                // A lone tab needs no pill, as in Terminal.app; the + stays to open a second one.
+                if strip.items.count > 1 {
+                    ForEach(strip.items) { item in
+                        TabPill(title: item.title, isSelected: item.id == strip.selected,
+                                isHovered: item.id == strip.hovered,
+                                select: { select(item.id) }, close: { close(item.id) },
+                                hover: { strip.hovered = $0 ? item.id : nil }, glass: glass)
+                    }
                 }
                 Button(action: add) {
                     Image(systemName: "plus")
@@ -41,6 +44,7 @@ struct TabBar: View {
                 .help("New Tab (⌘T)")
                 .accessibilityLabel("New Tab")
             }
+            .frame(maxWidth: .infinity, alignment: .trailing)  // pills share the row; a lone + sits right
         }
         .animation(.bouncy(duration: 0.4, extraBounce: 0.1), value: strip.selected)
         .animation(.bouncy(duration: 0.4), value: strip.items)
@@ -51,7 +55,6 @@ private struct TabPill: View {
     let title: String
     let isSelected: Bool
     let isHovered: Bool
-    let canClose: Bool
     let select: () -> Void
     let close: () -> Void
     let hover: (Bool) -> Void
@@ -64,13 +67,14 @@ private struct TabPill: View {
                     .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .frame(minWidth: 28)
+                    .frame(maxWidth: .infinity)
+                    .padding(.leading, 20)  // balances the close button, so the title is centred
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(isSelected ? .isSelected : [])
 
             // Always laid out, so showing it never shifts the other pills.
-            let showsClose = canClose && (isHovered || isSelected)
+            let showsClose = isHovered || isSelected
             Button(action: close) {
                 Image(systemName: "xmark")
                     .font(.system(size: 8, weight: .bold))
@@ -85,7 +89,7 @@ private struct TabPill: View {
         }
         .padding(.horizontal, 12)
         .frame(height: 28)
-        .frame(maxWidth: 200)
+        .frame(maxWidth: .infinity)  // equal widths filling the row, as in Terminal.app
         .foregroundStyle(isSelected ? .primary : .secondary)
         .contentShape(.capsule)
         .onTapGesture(perform: select)

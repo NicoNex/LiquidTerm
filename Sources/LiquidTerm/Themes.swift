@@ -2,21 +2,55 @@ import AppKit
 import SwiftTerm
 
 /// One color set: background, foreground, cursor, selection, then the 16 ANSI colors.
-struct Palette {
+struct Palette: Decodable {
     let bg: String, fg: String, cursor: String, selection: String
     let ansi: [String]
 }
 
-struct Theme {
+struct Theme: Decodable {
     let name: String
     let light: Palette
     let dark: Palette
+
+    init(name: String, light: Palette, dark: Palette) {
+        self.name = name; self.light = light; self.dark = dark
+    }
+
+    /// A custom theme may give only "light" or only "dark"; it is then used in both modes.
+    init(from decoder: Decoder) throws {
+        enum K: CodingKey { case name, light, dark }
+        let c = try decoder.container(keyedBy: K.self)
+        name = try c.decode(String.self, forKey: .name)
+        let light = try c.decodeIfPresent(Palette.self, forKey: .light)
+        let dark = try c.decodeIfPresent(Palette.self, forKey: .dark)
+        guard let any = light ?? dark, [light, dark].allSatisfy({ $0 == nil || $0!.ansi.count == 16 }) else {
+            throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "needs light or dark with 16 ansi colors"))
+        }
+        self.light = light ?? any
+        self.dark = dark ?? any
+    }
+
+    static let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("LiquidTerm/Themes", isDirectory: true)
+
+    /// Built-in themes, then every valid *.json in the themes folder (read once at launch).
+    static let all: [Theme] = builtIn + custom()
+
+    private static func custom() -> [Theme] {
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        return files.filter { $0.pathExtension == "json" }.sorted { $0.path < $1.path }.compactMap { url in
+            do { return try JSONDecoder().decode(Theme.self, from: Data(contentsOf: url)) } catch {
+                NSLog("LiquidTerm: skipping theme %@: %@", url.lastPathComponent, "\(error)")
+                return nil
+            }
+        }
+    }
 
     func palette(for appearance: NSAppearance) -> Palette {
         appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
     }
 
-    static let all: [Theme] = [
+    static let builtIn: [Theme] = [
         Theme(
             name: "Classic",
             light: Palette(bg: "ffffff", fg: "1d1d1f", cursor: "1d1d1f", selection: "b4d5fe", ansi: [
@@ -60,7 +94,7 @@ struct Theme {
 
 /// "rrggbb" to 8-bit components; malformed input yields black.
 private func rgb(_ hex: String) -> (r: UInt16, g: UInt16, b: UInt16) {
-    let v = UInt32(hex, radix: 16) ?? 0
+    let v = UInt32(hex.hasPrefix("#") ? String(hex.dropFirst()) : hex, radix: 16) ?? 0
     return (UInt16(v >> 16 & 0xff), UInt16(v >> 8 & 0xff), UInt16(v & 0xff))
 }
 
