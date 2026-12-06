@@ -15,7 +15,7 @@ import SwiftUI
     var pillWidth: CGFloat = 0
 }
 
-/// Tab pills in the titlebar. Only the selected pill is glass, and it shares one glass identity,
+/// Tab pills under the titlebar. Only the selected pill is glass, and it shares one glass identity,
 /// so switching tabs makes the glass slide and melt from pill to pill instead of blinking.
 struct TabBar: View {
     let strip: TabStrip
@@ -150,6 +150,11 @@ private struct SelectionGlass: ViewModifier {
 /// Hosts the tab bar and closes the pill under the pointer on a middle click, as browsers do.
 /// SwiftUI has no middle-click gesture; the hovered pill is already tracked in the strip.
 final class TabBarHost: NSHostingView<TabBar> {
+    /// Beside a lone + (28pt, at the right) the bar is empty: clicks there belong to the titlebar.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        rootView.strip.items.count < 2 && point.x < frame.maxX - 28 ? nil : super.hitTest(point)
+    }
+
     override func otherMouseUp(with event: NSEvent) {
         // A lone tab shows no pill, so a stale hover must not close it.
         if event.buttonNumber == 2, rootView.strip.items.count > 1, let id = rootView.strip.hovered {

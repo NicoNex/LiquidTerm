@@ -1,4 +1,4 @@
-# LiquidTerm build. `make app` builds LiquidTerm.app, `make dmg` packs it into LiquidTerm.dmg.
+# LiquidTerm build. `make app` builds LiquidTerm.app, `make install` puts it in /Applications, `make dmg` packs it into LiquidTerm.dmg.
 CONFIG  ?= release
 APP     := LiquidTerm.app
 DMG     := LiquidTerm.dmg
@@ -6,7 +6,7 @@ VERSION ?= 0.1
 # Apple silicon only.
 BIN     := .build/$(CONFIG)/LiquidTerm
 
-.PHONY: all app dmg run clean
+.PHONY: all app install dmg run clean
 all: app
 
 $(BIN): Package.swift $(wildcard Sources/LiquidTerm/*.swift)
@@ -40,6 +40,12 @@ app: $(BIN)
 	plutil -insert NSServices -json '[{"NSMenuItem":{"default":"New LiquidTerm Window Here"},"NSMessage":"openFolder",\
 		"NSPortName":"LiquidTerm","NSSendFileTypes":["public.folder"],"NSRequiredContext":{}}]' $(APP)/Contents/Info.plist
 	codesign --force --sign - $(APP)
+
+install: app
+	rm -rf /Applications/$(APP)
+	cp -R $(APP) /Applications/
+	xattr -dr com.apple.quarantine /Applications/$(APP)
+	/System/Library/CoreServices/pbs -update  # refresh the Services menu
 
 # Drag-to-install image: the app next to an /Applications link.
 dmg: app

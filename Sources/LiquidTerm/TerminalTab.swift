@@ -138,6 +138,13 @@ final class TerminalTab: NSObject, LocalProcessTerminalViewDelegate {
 final class ThemedTerminalView: LocalProcessTerminalView {
     var onThemeApplied: (() -> Void)?
 
+    /// SwiftTerm's Metal view, rebuilt on every window change. While the window resizes, its last
+    /// frame must stay put at its size until the next one is drawn, not stretch to fill the view.
+    override func didAddSubview(_ subview: NSView) {
+        super.didAddSubview(subview)
+        if subview.layer is CAMetalLayer { subview.layerContentsPlacement = .topLeft }
+    }
+
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         applyTheme()

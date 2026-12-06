@@ -52,7 +52,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         return true
     }
 
-    @objc func newWindow(_ sender: Any?) { TerminalWindowController.open() }
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        let menu = NSMenu()
+        menu.addItem(withTitle: "New Window", action: #selector(newWindow(_:)), keyEquivalent: "").target = self
+        return menu
+    }
+
+    @objc func newWindow(_ sender: Any?) {
+        TerminalWindowController.open()
+        NSApp.activate()  // the Dock menu does not bring the app forward
+    }
     /// Reached only when no terminal window is key (otherwise the window controller handles it).
     @objc func newTab(_ sender: Any?) { newWindow(sender) }
 

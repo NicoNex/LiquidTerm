@@ -35,7 +35,7 @@ Most terminals are an opaque rectangle, or a flat blur that washes out the text.
 ## Features
 
 ### Glass tabs
-- Tabs are glass pills in the titlebar. When you switch tabs, the glass slides from one pill to the next. With a single tab, no pills are shown.
+- Tabs are glass pills just under the titlebar. When you switch tabs, the glass slides from one pill to the next. With a single tab, no pills are shown.
 - Drag a pill to reorder it. Drag it away from the bar to tear it into its own window, or drop it on another window's tab bar to move it there.
 - **Window › Move Tab to New Window** and **Window › Merge All Windows**.
 - Middle-click a tab to close it.
@@ -110,8 +110,9 @@ You need macOS 26 and Swift 6 (the Xcode Command Line Tools are enough).
 ```sh
 git clone https://github.com/NicoNex/LiquidTerm.git
 cd LiquidTerm
-make run    # builds LiquidTerm.app and opens it
-make dmg    # LiquidTerm.dmg, the drag-to-Applications disk image
+make run      # builds LiquidTerm.app and opens it
+make install  # builds it and installs it in /Applications, out of quarantine
+make dmg      # LiquidTerm.dmg, the drag-to-Applications disk image
 ```
 
 `CONFIG=debug` builds a debug version. Every push to `main` makes GitHub Actions build the disk image and publish it as a new release.

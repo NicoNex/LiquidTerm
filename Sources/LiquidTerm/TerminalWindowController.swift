@@ -9,6 +9,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
     private let content = NSView()  // over the glass; its theme-coloured fill is the opacity setting
     private let stack = NSView()  // holds every tab's terminal; only the selected one is visible
     private let strip = TabStrip()
+    private var barLeading, barCenter, stackTop: NSLayoutConstraint!  // layoutBar sets their constants
     private var tabs: [TerminalTab] = []
     private var selected: TerminalTab? { tabs.first { $0.id == strip.selected } }
     private var applied: Settings?
@@ -20,7 +21,10 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
     static func open(cwd: String? = nil) {
         let controller = TerminalWindowController()
         guard let window = controller.window else { return }
-        if let last = NSApp.keyWindow, (last.windowController as? TerminalWindowController)?.isQuick == false {
+        // The frontmost terminal, not the key window: there is none while another app is active (Dock menu).
+        if let last = NSApp.orderedWindows.first(where: {
+            $0.isVisible && ($0.windowController as? TerminalWindowController)?.isQuick == false
+        }) {
             window.setFrame(last.frame.offsetBy(dx: 22, dy: -22), display: false)  // cascade
         } else {
             window.center()
@@ -38,7 +42,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
     }
 
     init() {
-        let window = NSWindow(
+        let window = TerminalWindow(
             contentRect: NSRect(x: 0, y: 0, width: 760, height: 480),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered, defer: false)
@@ -49,8 +53,8 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         window.isReleasedWhenClosed = false  // the controller owns it
         window.tabbingMode = .disallowed  // our own glass tabs replace the system tab bar
         window.minSize = NSSize(width: 360, height: 200)
-        // An empty unified toolbar makes the titlebar tall enough for the pills, with the
-        // traffic lights centred beside them.
+        // An empty unified toolbar makes the titlebar tall enough for a lone +, with the
+        // traffic lights centred beside it.
         window.toolbar = NSToolbar()
         window.toolbarStyle = .unified
         super.init(window: window)
@@ -79,14 +83,16 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
             view.translatesAutoresizingMaskIntoConstraints = false
             content.addSubview(view)
         }
+        barLeading = bar.leadingAnchor.constraint(equalTo: content.leadingAnchor)
+        barCenter = bar.centerYAnchor.constraint(equalTo: glass.topAnchor)
+        stackTop = stack.topAnchor.constraint(equalTo: glass.topAnchor)
+        layoutBar()
         NSLayoutConstraint.activate([
-            bar.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 90),  // after the traffic lights
+            barLeading, barCenter, stackTop,
             bar.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -12),
-            bar.centerYAnchor.constraint(equalTo: glass.topAnchor, constant: 26),  // traffic-light row
             stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 14),
             stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -10),
             stack.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -12),
-            stack.topAnchor.constraint(equalTo: glass.topAnchor, constant: 48),  // just under the pills (centre 26, height 28)
         ])
 
         // On the main queue: defaults may change on any thread, and this touches views.
@@ -100,6 +106,15 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
+
+    /// A lone + sits in the traffic-light row; pills get a row below it, which leaves the titlebar
+    /// free to drag and double-click.
+    private func layoutBar() {
+        let hasPills = strip.items.count > 1
+        barLeading.constant = hasPills ? 12 : 90  // after the traffic lights
+        barCenter.constant = hasPills ? 52 : 26  // the traffic lights' centre
+        stackTop.constant = barCenter.constant + 22  // just under the pills, 28 high
+    }
 
     // MARK: Settings
 
@@ -197,7 +212,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         let point = NSEvent.mouseLocation
         let target = Self.all.first {
             guard $0 !== self, !$0.isQuick, let frame = $0.window?.frame, $0.window?.isVisible == true else { return false }
-            return frame.contains(point) && point.y > frame.maxY - 52  // the titlebar band
+            return frame.contains(point) && point.y > frame.maxY - $0.stackTop.constant  // the titlebar and tab bar
         }
         if let target { target.adopt(tabs[index]) } else { Self.open(adopting: tabs[index], at: point) }
         detach(at: index)
@@ -255,6 +270,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
 
     private func refreshStrip() {
         strip.items = tabs.map { TabStrip.Item(id: $0.id, title: $0.title) }
+        layoutBar()
         let title = selected?.title ?? "Terminal"  // for the Window menu and Mission Control
         if window?.title != title { window?.title = title }
     }
@@ -352,5 +368,31 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
                         display: false)
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
+    }
+}
+
+/// Does what a double click on a titlebar does, as chosen in System Settings > Desktop & Dock: AppKit
+/// skips it here, and takes titlebar clicks for moving the window before any view sees them.
+private final class TerminalWindow: NSWindow {
+    private var pressedTitlebar = false  // by the last mouse down
+
+    override func sendEvent(_ event: NSEvent) {
+        guard event.type == .leftMouseDown else { return super.sendEvent(event) }
+        let onTitlebar = isTitlebar(event.locationInWindow)
+        // Both clicks must land there: the first may press + or close a tab, which moves the bar from under the pointer.
+        let isDoubleClick = event.clickCount == 2 && onTitlebar && pressedTitlebar
+        pressedTitlebar = onTitlebar
+        guard isDoubleClick else { return super.sendEvent(event) }
+        switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
+        case "None": break
+        case "Minimize": performMiniaturize(nil)
+        default: performZoom(nil)
+        }
+    }
+
+    private func isTitlebar(_ point: NSPoint) -> Bool {
+        guard point.y > contentLayoutRect.maxY,
+              let content = (contentView as? NSGlassEffectView)?.contentView else { return false }
+        return contentView?.superview?.hitTest(point) === content  // not a pill or a button
     }
 }
