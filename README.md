@@ -18,6 +18,12 @@ macOS terminal with Liquid Glass. It needs macOS 26 or later.
             "666666","ff5555","55ff55","ffff55","5599ff","ff55ff","55ffff","ffffff"]}}
   ```
 - Dragging the window makes the content wobble like liquid. This turns off with Reduce Motion.
+- Drop a folder on the Dock icon, or run `open -a LiquidTerm /some/dir`, to open a window there.
+- Finder: right-click a folder › Services › New LiquidTerm Window Here. If it does not show up,
+  run `/System/Library/CoreServices/pbs -update` (`make run` does it) and check System Settings ›
+  Keyboard › Keyboard Shortcuts › Services.
+- LiquidTerm › Secure Keyboard Entry stops other apps from reading your keystrokes while LiquidTerm is frontmost.
+- Control-` from any app brings LiquidTerm to the front, or hides it if it is already in front.
 
 ## Build
 
