@@ -19,12 +19,12 @@ jobs:
     env:
       VERSION: 0.1.${{ github.run_number }}  # CFBundleVersion takes digits and dots only
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Build the disk image
         run: make dmg VERSION="$VERSION"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: LiquidTerm
           path: LiquidTerm.dmg
