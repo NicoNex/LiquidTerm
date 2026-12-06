@@ -17,6 +17,9 @@ macOS terminal with Liquid Glass. It needs macOS 26 or later.
    "ansi": ["000000","cc3333","33cc33","cccc33","3366cc","cc33cc","33cccc","cccccc",
             "666666","ff5555","55ff55","ffff55","5599ff","ff55ff","55ffff","ffffff"]}}
   ```
+
+  The folder also takes iTerm2 `.itermcolors` files and Ghostty theme files (no extension or `.conf`),
+  e.g. from [iTerm2-Color-Schemes](https://github.com/mbadolato/iTerm2-Color-Schemes); the file name is the theme name.
 - Dragging the window makes the content wobble like liquid. This turns off with Reduce Motion.
 
 ## Build
