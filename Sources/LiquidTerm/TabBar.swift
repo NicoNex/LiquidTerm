@@ -9,6 +9,10 @@ import SwiftUI
     var items: [Item] = []
     var selected: UUID?
     var hovered: UUID?  // lives here: the Command Line Tools ship without SwiftUI's @State macro
+    var dragged: UUID?
+    var dragOffset: CGFloat = 0
+    var dragShift: CGFloat = 0  // translation already absorbed by swaps, so the pill stays under the pointer
+    var pillWidth: CGFloat = 0
 }
 
 /// Tab pills in the titlebar. Only the selected pill is glass, and it shares one glass identity,
@@ -18,6 +22,8 @@ struct TabBar: View {
     let select: (UUID) -> Void
     let close: (UUID) -> Void
     let add: () -> Void
+    let move: (UUID, Int) -> Void
+    let tearOff: (UUID) -> Void
     @Namespace private var glass
 
     var body: some View {
@@ -30,6 +36,13 @@ struct TabBar: View {
                                 isHovered: item.id == strip.hovered,
                                 select: { select(item.id) }, close: { close(item.id) },
                                 hover: { strip.hovered = $0 ? item.id : nil }, glass: glass)
+                        .offset(x: item.id == strip.dragged ? strip.dragOffset : 0)
+                        .zIndex(item.id == strip.dragged ? 1 : 0)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { strip.pillWidth = $0 }
+                        // Simultaneous, so a short click still reaches the title and close buttons.
+                        .simultaneousGesture(DragGesture(minimumDistance: 6, coordinateSpace: .named("bar"))
+                            .onChanged { drag(item.id, $0) }
+                            .onEnded { endDrag(item.id, $0) })
                     }
                 }
                 Button(action: add) {
@@ -45,9 +58,30 @@ struct TabBar: View {
                 .accessibilityLabel("New Tab")
             }
             .frame(maxWidth: .infinity, alignment: .trailing)  // pills share the row; a lone + sits right
+            .coordinateSpace(.named("bar"))
         }
         .animation(.bouncy(duration: 0.4, extraBounce: 0.1), value: strip.selected)
         .animation(.bouncy(duration: 0.4), value: strip.items)
+    }
+
+    /// Follows the pointer and swaps with a neighbour once past half of it, as Safari does.
+    private func drag(_ id: UUID, _ value: DragGesture.Value) {
+        if strip.dragged != id { strip.dragged = id; strip.dragShift = 0; select(id) }
+        guard let index = strip.items.firstIndex(where: { $0.id == id }) else { return }
+        let step = strip.pillWidth + 2  // HStack spacing
+        let offset = value.translation.width - strip.dragShift
+        if offset > step / 2, index + 1 < strip.items.count {
+            strip.dragShift += step; move(id, index + 1)
+        } else if offset < -step / 2, index > 0 {
+            strip.dragShift -= step; move(id, index - 1)
+        }
+        strip.dragOffset = value.translation.width - strip.dragShift
+    }
+
+    private func endDrag(_ id: UUID, _ value: DragGesture.Value) {
+        withAnimation(.bouncy(duration: 0.3)) { strip.dragged = nil; strip.dragOffset = 0 }
+        // Pills are 28pt tall; well above or below the bar detaches the tab into its own window.
+        if value.location.y < -50 || value.location.y > 28 + 50 { tearOff(id) }
     }
 }
 
