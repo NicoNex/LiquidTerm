@@ -4,10 +4,13 @@ import SwiftTerm
 /// One tab: a shell running in a Metal-rendered terminal view.
 final class TerminalTab: NSObject, LocalProcessTerminalViewDelegate {
     let id = UUID()
-    let terminal = ThemedTerminalView(frame: .zero)
+    let terminal: ThemedTerminalView
     private(set) var cwd: String
     private var oscTitle = ""
     private var cwdCheckPending = false
+    private var job: (pid: pid_t, name: String, start: Date)?  // the foreground command, if not the shell
+    /// Posts a desktop notification; main.swift points it at the app's notifier.
+    static var notify: (_ title: String, _ body: String) -> Void = { _, _ in }
     var onChange: (() -> Void)?
     var onExit: (() -> Void)?
 
@@ -18,6 +21,7 @@ final class TerminalTab: NSObject, LocalProcessTerminalViewDelegate {
 
     init(cwd: String?) {
         self.cwd = cwd ?? NSHomeDirectory()
+        terminal = ThemedTerminalView(frame: .zero, options: Settings.load().terminalOptions)
         super.init()
         terminal.processDelegate = self
         try? terminal.setUseMetal(true)  // falls back to CoreGraphics if Metal is unavailable
@@ -41,13 +45,45 @@ final class TerminalTab: NSObject, LocalProcessTerminalViewDelegate {
             guard let self else { return }
             cwdCheckPending = false
             // The foreground job (e.g. a nested shell or vim), else the login shell.
-            let pgid = tcgetpgrp(terminal.process.childfd)
-            let pid = pgid > 0 ? pgid : terminal.process.shellPid
+            let pid = foregroundPid
             if let path = Self.workingDirectory(of: pid), path != cwd {
                 cwd = path
                 onChange?()
             }
+            trackJob(pid)
         }
+    }
+
+    private var foregroundPid: pid_t {
+        let pgid = tcgetpgrp(terminal.process.childfd)
+        return pgid > 0 ? pgid : terminal.process.shellPid
+    }
+
+    /// The command running in the foreground (not the shell itself), for close confirmations.
+    var runningCommand: String? {
+        let pid = foregroundPid
+        return pid == terminal.process.shellPid ? nil : Self.processName(pid)
+    }
+
+    /// Notices when a command started and when the shell got the terminal back, so a long
+    /// command that finishes while nobody is looking can say so.
+    private func trackJob(_ pid: pid_t) {
+        if pid != terminal.process.shellPid {
+            if job?.pid != pid { job = (pid, Self.processName(pid) ?? "Command", Date()) }
+            return
+        }
+        guard let finished = job else { return }
+        job = nil
+        let seen = NSApp.isActive && terminal.window?.isKeyWindow == true && !terminal.isHidden
+        if !seen, Date().timeIntervalSince(finished.start) > 10,
+           UserDefaults.standard.bool(forKey: Settings.Key.notifyLongCommands) {
+            Self.notify("\(finished.name) finished", "in \(title)")
+        }
+    }
+
+    static func processName(_ pid: pid_t) -> String? {
+        var name = [CChar](repeating: 0, count: 256)
+        return proc_name(pid, &name, UInt32(name.count)) > 0 ? String(cString: name) : nil
     }
 
     static func workingDirectory(of pid: pid_t) -> String? {
@@ -83,6 +119,16 @@ final class TerminalTab: NSObject, LocalProcessTerminalViewDelegate {
     }
 
     func processTerminated(source: TerminalView, exitCode: Int32?) { onExit?() }
+
+    func bellRang(source: LocalProcessTerminalView, style: BellStyle) {
+        if style.playsSound { source.playDefaultBell() }
+        if !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }  // one Dock bounce
+    }
+
+    /// OSC 9 / OSC 777 from programs (e.g. build tools); the text is untrusted, so it is only displayed.
+    func notificationPosted(source: LocalProcessTerminalView, title: String, body: String) {
+        Self.notify(title.isEmpty ? self.title : title, body)
+    }
 }
 
 /// The terminal view, recolored from the current theme whenever light/dark mode flips.

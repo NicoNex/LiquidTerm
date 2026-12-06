@@ -1,4 +1,5 @@
 import AppKit
+import SwiftTerm
 import SwiftUI
 
 /// Every preference, stored in UserDefaults. Windows observe UserDefaults and reapply what changed,
@@ -9,18 +10,23 @@ struct Settings: Equatable {
         static let fontFamily = "fontFamily", fontSize = "fontSize"
         static let optionAsMeta = "optionAsMeta", liquidDrag = "liquidDrag"
         static let appearance = "appearance"  // "auto", "light" or "dark"; app-wide, so not in Settings
+        static let cursorShape = "cursorShape", cursorBlink = "cursorBlink", scrollback = "scrollback"
+        static let bell = "bell", notifyLongCommands = "notifyLongCommands"
     }
     static let defaultFontSize = 13.0
 
     var theme: String, clearGlass: Bool, glassOpacity: Double
     var fontFamily: String, fontSize: Double
     var optionAsMeta: Bool, liquidDrag: Bool
+    var cursorShape: String, cursorBlink: Bool, scrollback: Int, bell: String
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
             Key.theme: Theme.all[0].name, Key.clearGlass: false, Key.glassOpacity: 0.5,
             Key.fontFamily: "", Key.fontSize: defaultFontSize,
             Key.optionAsMeta: true, Key.liquidDrag: true, Key.appearance: "auto",
+            Key.cursorShape: "Block", Key.cursorBlink: true, Key.scrollback: 10_000,
+            Key.bell: BellStyle.sound.tagName, Key.notifyLongCommands: true,
         ])
     }
 
@@ -30,7 +36,20 @@ struct Settings: Equatable {
             theme: d.string(forKey: Key.theme) ?? "", clearGlass: d.bool(forKey: Key.clearGlass),
             glassOpacity: d.double(forKey: Key.glassOpacity),
             fontFamily: d.string(forKey: Key.fontFamily) ?? "", fontSize: d.double(forKey: Key.fontSize),
-            optionAsMeta: d.bool(forKey: Key.optionAsMeta), liquidDrag: d.bool(forKey: Key.liquidDrag))
+            optionAsMeta: d.bool(forKey: Key.optionAsMeta), liquidDrag: d.bool(forKey: Key.liquidDrag),
+            cursorShape: d.string(forKey: Key.cursorShape) ?? "", cursorBlink: d.bool(forKey: Key.cursorBlink),
+            scrollback: d.integer(forKey: Key.scrollback), bell: d.string(forKey: Key.bell) ?? "")
+    }
+
+    var cursorStyle: CursorStyle {
+        CursorStyle(tagName: (cursorBlink ? "blink" : "steady") + cursorShape) ?? .blinkBlock
+    }
+
+    var bellStyle: BellStyle { BellStyle(tagName: bell) ?? .sound }
+
+    /// What a new terminal starts with; apps may still change the cursor, and reset returns to this.
+    var terminalOptions: TerminalOptions {
+        TerminalOptions(cursorStyle: cursorStyle, scrollback: scrollback)
     }
 
     /// An empty family means the system monospaced font (SF Mono).
@@ -66,6 +85,11 @@ struct SettingsView: View {
     @AppStorage(Settings.Key.fontSize) private var fontSize = Settings.defaultFontSize
     @AppStorage(Settings.Key.optionAsMeta) private var optionAsMeta = true
     @AppStorage(Settings.Key.liquidDrag) private var liquidDrag = true
+    @AppStorage(Settings.Key.cursorShape) private var cursorShape = "Block"
+    @AppStorage(Settings.Key.cursorBlink) private var cursorBlink = true
+    @AppStorage(Settings.Key.scrollback) private var scrollback = 10_000
+    @AppStorage(Settings.Key.bell) private var bell = BellStyle.sound.tagName
+    @AppStorage(Settings.Key.notifyLongCommands) private var notifyLongCommands = true
 
     var body: some View {
         Form {
@@ -96,6 +120,20 @@ struct SettingsView: View {
                     ForEach(Settings.monospacedFamilies, id: \.self) { Text($0).tag($0) }
                 }
                 Stepper("Size: \(Int(fontSize)) pt", value: $fontSize, in: 8...48)
+                Picker("Cursor", selection: $cursorShape) {
+                    ForEach(["Block", "Bar", "Underline"], id: \.self) { Text($0).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                Toggle("Blinking cursor", isOn: $cursorBlink)
+            }
+            Section("Terminal") {
+                Picker("Scrollback", selection: $scrollback) {
+                    ForEach([1_000, 10_000, 100_000, 1_000_000], id: \.self) { Text("\($0.formatted()) lines").tag($0) }
+                }
+                Picker("Bell", selection: $bell) {
+                    ForEach(BellStyle.allCases, id: \.tagName) { Text($0.displayName).tag($0.tagName) }
+                }
+                Toggle("Notify when a long command finishes in the background", isOn: $notifyLongCommands)
             }
             Section("Keyboard") {
                 Toggle("Use Option as Meta key", isOn: $optionAsMeta)

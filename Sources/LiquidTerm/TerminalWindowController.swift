@@ -101,6 +101,9 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
             tab.terminal.font = settings.font
         }
         if settings.theme != old?.theme { tab.terminal.applyTheme() }
+        tab.terminal.bellStyle = settings.bellStyle
+        if settings.cursorStyle != old?.cursorStyle { tab.terminal.setCursorStyle(settings.cursorStyle) }
+        if settings.scrollback != old?.scrollback, old != nil { tab.terminal.changeScrollback(settings.scrollback) }
     }
 
     private func applyGlass() {
