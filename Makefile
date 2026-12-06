@@ -2,7 +2,7 @@
 CONFIG  ?= release
 APP     := LiquidTerm.app
 DMG     := LiquidTerm.dmg
-VERSION := 0.1
+VERSION ?= 0.1
 BIN     := .build/$(CONFIG)/LiquidTerm
 
 .PHONY: all app dmg run clean
@@ -39,6 +39,7 @@ dmg: app
 	mkdir -p .build/dmg
 	cp -R $(APP) .build/dmg/
 	ln -s /Applications .build/dmg/Applications
+	cp Resources/dmg-readme.txt ".build/dmg/Read Me First.txt"
 	hdiutil create -volname LiquidTerm -srcfolder .build/dmg -fs APFS -format UDZO -ov $(DMG)
 
 run: app

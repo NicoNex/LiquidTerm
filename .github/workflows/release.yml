@@ -1,0 +1,38 @@
+# Builds on every push and pull request; a pushed tag like v1.2.0 also publishes
+# a GitHub release with LiquidTerm.dmg attached.
+name: Build and release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build the disk image
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          [[ "$GITHUB_REF_TYPE" == tag ]] || VERSION="0.0.0-${GITHUB_SHA::7}"
+          make dmg VERSION="$VERSION"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LiquidTerm
+          path: LiquidTerm.dmg
+
+      - name: Publish the release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" LiquidTerm.dmg \
+            --title "LiquidTerm $GITHUB_REF_NAME" --generate-notes
