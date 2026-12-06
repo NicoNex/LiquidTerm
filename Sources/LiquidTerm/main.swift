@@ -3,15 +3,35 @@ import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var settingsWindow: NSWindow?
+    private let hotKey = GlobalHotKey { TerminalWindowController.toggleQuickTerminal() }
+
+    // Defaults must exist before application(_:open:), which comes before didFinishLaunching
+    // when LiquidTerm is launched by opening a folder.
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        Settings.registerDefaults()
+        IntegrationKey.registerDefaults()
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        Settings.registerDefaults()
         Settings.applyAppearance()
+        hotKey.isEnabled = UserDefaults.standard.bool(forKey: IntegrationKey.globalHotKey)
         NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil,
-                                               queue: .main) { _ in Settings.applyAppearance() }
+                                               queue: .main) { [weak self] _ in
+            Settings.applyAppearance()
+            self?.hotKey.isEnabled = UserDefaults.standard.bool(forKey: IntegrationKey.globalHotKey)
+        }
         NSApp.mainMenu = buildMenu()
-        TerminalWindowController.open()
+        NSApp.servicesProvider = ServiceProvider()
+        SecureKeyboardEntry.start()
+        // Deferred so folders opened at launch (Dock drop, `open -a`) replace the default window.
+        DispatchQueue.main.async {
+            if TerminalWindowController.all.isEmpty { TerminalWindowController.open() }
+        }
         NSApp.activate()
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        urls.forEach(TerminalWindowController.open(url:))
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
@@ -38,6 +58,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         UserDefaults.standard.set(!Settings.load().clearGlass, forKey: Settings.Key.clearGlass)
     }
 
+    @objc func toggleSecureKeyboardEntry(_ sender: Any?) { SecureKeyboardEntry.isOn.toggle() }
+
     @objc func showSettings(_ sender: Any?) {
         if settingsWindow == nil {
             let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView()))
@@ -55,6 +77,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             item.state = item.title == Theme.current.name ? .on : .off
         } else if item.action == #selector(toggleClearGlass(_:)) {
             item.state = Settings.load().clearGlass ? .on : .off
+        } else if item.action == #selector(toggleSecureKeyboardEntry(_:)) {
+            item.state = SecureKeyboardEntry.isOn ? .on : .off
         }
         return true
     }
@@ -84,6 +108,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             item("About LiquidTerm", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
             .separator(),
             item("Settings…", #selector(showSettings(_:)), ","),
+            .separator(),
+            item("Secure Keyboard Entry", #selector(toggleSecureKeyboardEntry(_:))),
             .separator(),
             item("Hide LiquidTerm", #selector(NSApplication.hide(_:)), "h"),
             item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),

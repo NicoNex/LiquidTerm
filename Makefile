@@ -27,6 +27,10 @@ app: $(BIN)
 	plutil -insert LSMinimumSystemVersion     -string 26.0                  $(APP)/Contents/Info.plist
 	plutil -insert NSHighResolutionCapable    -bool YES                     $(APP)/Contents/Info.plist
 	plutil -insert NSPrincipalClass           -string NSApplication         $(APP)/Contents/Info.plist
+	plutil -insert CFBundleDocumentTypes -json '[{"CFBundleTypeName":"Folder","CFBundleTypeRole":"Viewer",\
+		"LSHandlerRank":"Alternate","LSItemContentTypes":["public.folder"]}]' $(APP)/Contents/Info.plist
+	plutil -insert NSServices -json '[{"NSMenuItem":{"default":"New LiquidTerm Window Here"},"NSMessage":"openFolder",\
+		"NSPortName":"LiquidTerm","NSSendFileTypes":["public.folder"],"NSRequiredContext":{}}]' $(APP)/Contents/Info.plist
 	codesign --force --sign - $(APP)
 
 # Drag-to-install image: the app next to an /Applications link.
@@ -39,6 +43,7 @@ dmg: app
 
 run: app
 	open $(APP)
+	/System/Library/CoreServices/pbs -update  # refresh the Services menu
 
 clean:
 	rm -rf .build/dmg $(APP) $(DMG)
