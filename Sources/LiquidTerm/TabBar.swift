@@ -112,3 +112,11 @@ private struct SelectionGlass: ViewModifier {
         }
     }
 }
+
+/// Hosts the tab bar and closes the pill under the pointer on a middle click, as browsers do.
+/// SwiftUI has no middle-click gesture; the hovered pill is already tracked in the strip.
+final class TabBarHost: NSHostingView<TabBar> {
+    override func otherMouseUp(with event: NSEvent) {
+        if event.buttonNumber == 2, let id = rootView.strip.hovered { rootView.close(id) } else { super.otherMouseUp(with: event) }
+    }
+}

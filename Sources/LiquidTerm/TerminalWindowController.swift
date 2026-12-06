@@ -54,7 +54,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         let content = NSView()
         glass.contentView = content
 
-        let bar = NSHostingView(rootView: TabBar(
+        let bar = TabBarHost(rootView: TabBar(
             strip: strip,
             select: { [weak self] in self?.select($0) },
             close: { [weak self] id in self?.tabs.first { $0.id == id }.map { self?.close($0) } },
