@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func applicationWillFinishLaunching(_ notification: Notification) {
         Settings.registerDefaults()
         IntegrationKey.registerDefaults()
+        TerminalTab.notify = Notifier.post
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
