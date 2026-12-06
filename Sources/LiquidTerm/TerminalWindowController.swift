@@ -14,6 +14,9 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
     private var applied: Settings?
     private var lastOrigin = NSPoint.zero
     private var lastMoveTime = CACurrentMediaTime()
+    private var closeConfirmed = false
+    private var isQuick = false  // the drop-down window of the global hotkey
+    private static var quick: TerminalWindowController?
 
     static func open(cwd: String? = nil) {
         let controller = TerminalWindowController()
@@ -66,7 +69,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         let bar = TabBarHost(rootView: TabBar(
             strip: strip,
             select: { [weak self] in self?.select($0) },
-            close: { [weak self] id in self?.tabs.first { $0.id == id }.map { self?.close($0) } },
+            close: { [weak self] id in self?.tabs.first { $0.id == id }.map { self?.requestClose($0) } },
             add: { [weak self] in self?.newTab(nil) },
             move: { [weak self] in self?.move($0, to: $1) },
             tearOff: { [weak self] in self?.tearOff($0) }))
@@ -178,10 +181,66 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         refreshStrip()
     }
 
+    /// Dropped on another window's tab bar, the tab joins that window; elsewhere it gets its own.
     private func tearOff(_ id: UUID) {
         guard let index = tabs.firstIndex(where: { $0.id == id }) else { return }
-        TerminalWindowController.open(adopting: tabs[index], at: NSEvent.mouseLocation)
+        let point = NSEvent.mouseLocation
+        let target = Self.all.first {
+            guard $0 !== self, let frame = $0.window?.frame, $0.window?.isVisible == true else { return false }
+            return frame.contains(point) && point.y > frame.maxY - 52  // the titlebar band
+        }
+        if let target { target.adopt(tabs[index]) } else { Self.open(adopting: tabs[index], at: point) }
         detach(at: index)
+    }
+
+    @objc func detachTab(_ sender: Any?) {
+        guard tabs.count > 1, let tab = selected, let frame = window?.frame else { return }
+        Self.open(adopting: tab, at: NSPoint(x: frame.minX + 22, y: frame.maxY - 22))
+        detach(at: tabs.firstIndex { $0 === tab }!)
+    }
+
+    /// Pulls every tab of the other windows into this one, as Safari and Terminal.app do.
+    /// (Not named mergeAllWindows: NSWindow answers that one itself for native tabs.)
+    @objc func mergeWindows(_ sender: Any?) {
+        for other in Self.all where other !== self && !other.isQuick {
+            while let tab = other.tabs.first {
+                adopt(tab)
+                other.detach(at: 0)
+            }
+        }
+    }
+
+    // MARK: Closing
+
+    /// Asks first when a program other than the shell is running, as Terminal.app does.
+    static func confirmClose(_ tabs: [TerminalTab], in window: NSWindow?, then close: @escaping () -> Void) {
+        let commands = tabs.compactMap(\.runningCommand)
+        guard !commands.isEmpty else { return close() }
+        let alert = NSAlert()
+        alert.messageText = "Do you want to terminate running processes?"
+        alert.informativeText = "Closing will terminate: " + commands.joined(separator: ", ") + "."
+        alert.addButton(withTitle: "Terminate")
+        alert.addButton(withTitle: "Cancel")
+        if let window {
+            alert.beginSheetModal(for: window) { if $0 == .alertFirstButtonReturn { close() } }
+        } else if alert.runModal() == .alertFirstButtonReturn {
+            close()
+        }
+    }
+
+    static var allTabs: [TerminalTab] { all.flatMap(\.tabs) }
+
+    private func requestClose(_ tab: TerminalTab) {
+        Self.confirmClose([tab], in: window) { [weak self] in self?.close(tab) }
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        if closeConfirmed || tabs.allSatisfy({ $0.runningCommand == nil }) { return true }
+        Self.confirmClose(tabs, in: sender) { [weak self] in
+            self?.closeConfirmed = true
+            sender.close()
+        }
+        return false
     }
 
     private func refreshStrip() {
@@ -191,7 +250,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
 
     @objc func newTab(_ sender: Any?) { addTab(cwd: selected?.cwd) }
 
-    @objc func closeTab(_ sender: Any?) { selected.map(close) }
+    @objc func closeTab(_ sender: Any?) { selected.map(requestClose) }
 
     @objc func showNextTab(_ sender: Any?) { step(1) }
     @objc func showPreviousTab(_ sender: Any?) { step(-1) }
@@ -212,6 +271,72 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         tabs.removeAll()
         NotificationCenter.default.removeObserver(self)
         TerminalWindowController.all.removeAll { $0 === self }
+        if isQuick { Self.quick = nil }
+    }
+
+    // MARK: Session
+
+    private static let sessionKey = "session"
+
+    /// Windows, their frames and each tab's folder; scrollback is not kept, as in Terminal.app.
+    static func saveSession() {
+        let windows: [[String: Any]] = all.filter { !$0.isQuick }.compactMap { c in
+            guard let frame = c.window?.frame else { return nil }
+            return ["frame": NSStringFromRect(frame), "tabs": c.tabs.map(\.cwd),
+                    "selected": c.tabs.firstIndex { $0 === c.selected } ?? 0]
+        }
+        UserDefaults.standard.set(windows, forKey: sessionKey)
+    }
+
+    /// Reopens the last session; false when there was none.
+    static func restoreSession() -> Bool {
+        let windows = UserDefaults.standard.array(forKey: sessionKey) as? [[String: Any]] ?? []
+        for w in windows {
+            guard let folders = w["tabs"] as? [String], !folders.isEmpty else { continue }
+            let controller = TerminalWindowController()
+            all.append(controller)
+            controller.window?.setFrame(NSRectFromString(w["frame"] as? String ?? ""), display: false)
+            if controller.window?.frame.isEmpty != false { controller.window?.center() }
+            let fm = FileManager.default
+            folders.forEach { controller.addTab(cwd: fm.fileExists(atPath: $0) ? $0 : nil) }
+            let index = w["selected"] as? Int ?? 0
+            if controller.tabs.indices.contains(index) { controller.select(controller.tabs[index].id) }
+            controller.showWindow(nil)
+        }
+        return !all.isEmpty
+    }
+
+    // MARK: Quick terminal
+
+    /// The global hotkey's window: drops from the top of the screen under the pointer, floats over
+    /// every Space and full-screen app, and hides again on the hotkey or when it loses focus.
+    static func toggleQuickTerminal() {
+        if let quick, let window = quick.window, window.isKeyWindow {
+            window.orderOut(nil)
+            return
+        }
+        let controller = quick ?? {
+            let c = TerminalWindowController()
+            c.isQuick = true
+            c.window?.level = .floating
+            c.window?.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+            c.addTab(cwd: nil)
+            all.append(c)
+            quick = c
+            return c
+        }()
+        let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
+        guard let window = controller.window, let area = screen?.visibleFrame else { return }
+        let height = (area.height * 0.45).rounded()
+        window.setFrame(NSRect(x: area.minX + 8, y: area.maxY - height, width: area.width - 16, height: height),
+                        display: false)
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        // Only when another app takes over; Settings and alerts of this app leave it be.
+        if isQuick, !NSApp.isActive { window?.orderOut(nil) }
     }
 
     // MARK: Liquid drag

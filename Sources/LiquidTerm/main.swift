@@ -26,7 +26,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         SecureKeyboardEntry.start()
         // Deferred so folders opened at launch (Dock drop, `open -a`) replace the default window.
         DispatchQueue.main.async {
-            if TerminalWindowController.all.isEmpty { TerminalWindowController.open() }
+            if TerminalWindowController.all.isEmpty, !TerminalWindowController.restoreSession() {
+                TerminalWindowController.open()
+            }
         }
         NSApp.activate()
     }
@@ -34,6 +36,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func application(_ application: NSApplication, open urls: [URL]) {
         urls.forEach(TerminalWindowController.open(url:))
     }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        var reply = NSApplication.TerminateReply.terminateCancel
+        TerminalWindowController.confirmClose(TerminalWindowController.allTabs, in: nil) { reply = .terminateNow }
+        return reply
+    }
+
+    func applicationWillTerminate(_ notification: Notification) { TerminalWindowController.saveSession() }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
@@ -162,6 +172,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             .separator(),
             item("Show Previous Tab", #selector(TerminalWindowController.showPreviousTab(_:)), "[", [.command, .shift]),
             item("Show Next Tab", #selector(TerminalWindowController.showNextTab(_:)), "]", [.command, .shift]),
+            item("Move Tab to New Window", #selector(TerminalWindowController.detachTab(_:))),
+            item("Merge All Windows", #selector(TerminalWindowController.mergeWindows(_:))),
             .separator(),
         ] + (1...9).map {
             item($0 == 9 ? "Select Last Tab" : "Select Tab \($0)",

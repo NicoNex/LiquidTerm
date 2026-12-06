@@ -139,15 +139,3 @@ enum Notifier {
         }
     }
 }
-
-// MARK: Quick terminal
-
-extension TerminalWindowController {
-    // TEMP: replaced by the quick terminal
-    static func toggleQuickTerminal() {
-        if NSApp.isActive { NSApp.hide(nil); return }
-        NSApp.unhide(nil)
-        NSApp.activate()
-        if let window = all.last?.window { window.makeKeyAndOrderFront(nil) } else { open() }
-    }
-}

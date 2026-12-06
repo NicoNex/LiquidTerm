@@ -24,7 +24,7 @@ struct Settings: Equatable {
         UserDefaults.standard.register(defaults: [
             Key.theme: Theme.all[0].name, Key.clearGlass: false, Key.glassOpacity: 0.5,
             Key.fontFamily: "", Key.fontSize: defaultFontSize,
-            Key.optionAsMeta: true, Key.liquidDrag: true, Key.appearance: "auto",
+            Key.optionAsMeta: false, Key.liquidDrag: true, Key.appearance: "auto",
             Key.cursorShape: "Block", Key.cursorBlink: true, Key.scrollback: 10_000,
             Key.bell: BellStyle.sound.tagName, Key.notifyLongCommands: true,
         ])
@@ -83,13 +83,14 @@ struct SettingsView: View {
     @AppStorage(Settings.Key.glassOpacity) private var glassOpacity = 0.5
     @AppStorage(Settings.Key.fontFamily) private var fontFamily = ""
     @AppStorage(Settings.Key.fontSize) private var fontSize = Settings.defaultFontSize
-    @AppStorage(Settings.Key.optionAsMeta) private var optionAsMeta = true
+    @AppStorage(Settings.Key.optionAsMeta) private var optionAsMeta = false
     @AppStorage(Settings.Key.liquidDrag) private var liquidDrag = true
     @AppStorage(Settings.Key.cursorShape) private var cursorShape = "Block"
     @AppStorage(Settings.Key.cursorBlink) private var cursorBlink = true
     @AppStorage(Settings.Key.scrollback) private var scrollback = 10_000
     @AppStorage(Settings.Key.bell) private var bell = BellStyle.sound.tagName
     @AppStorage(Settings.Key.notifyLongCommands) private var notifyLongCommands = true
+    @AppStorage(IntegrationKey.globalHotKey) private var quickTerminal = true
 
     var body: some View {
         Form {
@@ -137,8 +138,10 @@ struct SettingsView: View {
                     Text("Sound + Flash").tag(BellStyle.soundAndVisual.tagName)
                 }
                 Toggle("Notify when a long command finishes in the background", isOn: $notifyLongCommands)
+                Toggle("Quick terminal on Control-` (drops down from the top)", isOn: $quickTerminal)
             }
             Section("Keyboard") {
+                // Off by default, as in Terminal.app: many layouts (Italian, German...) type @ # [ ] with Option.
                 Toggle("Use Option as Meta key", isOn: $optionAsMeta)
             }
         }
