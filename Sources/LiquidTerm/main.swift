@@ -40,14 +40,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     @objc func showSettings(_ sender: Any?) {
         if settingsWindow == nil {
-            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView()))
+            // A panel that takes key focus only for text input: the terminal window stays key, so
+            // its glass keeps the active look and opacity changes show exactly as they will look.
+            let window = NSPanel(contentViewController: NSHostingController(rootView: SettingsView()))
             window.title = "Settings"
             window.styleMask = [.titled, .closable]
+            window.becomesKeyOnlyIfNeeded = true
+            window.hidesOnDeactivate = false
             window.isReleasedWhenClosed = false
             window.center()
             settingsWindow = window
         }
-        settingsWindow?.makeKeyAndOrderFront(nil)
+        settingsWindow?.orderFront(nil)
     }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
