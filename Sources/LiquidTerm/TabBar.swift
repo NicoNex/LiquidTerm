@@ -8,7 +8,7 @@ import SwiftUI
     }
     var items: [Item] = []
     var selected: UUID?
-    var hovered: UUID?  // lives here: the Command Line Tools ship without SwiftUI's @State macro
+    var hovered: UUID?  // here, not in view state: TabBarHost reads it for middle clicks
     var dragged: UUID?
     var dragOffset: CGFloat = 0
     var dragShift: CGFloat = 0  // translation already absorbed by swaps, so the pill stays under the pointer
@@ -61,7 +61,7 @@ struct TabBar: View {
             .coordinateSpace(.named("bar"))
         }
         .animation(.bouncy(duration: 0.4, extraBounce: 0.1), value: strip.selected)
-        .animation(.bouncy(duration: 0.4), value: strip.items)
+        .animation(.bouncy(duration: 0.4), value: strip.items.map(\.id))  // titles change often: only add, close, reorder animate
     }
 
     /// Follows the pointer and swaps with a neighbour once past half of it, as Safari does.
@@ -151,6 +151,11 @@ private struct SelectionGlass: ViewModifier {
 /// SwiftUI has no middle-click gesture; the hovered pill is already tracked in the strip.
 final class TabBarHost: NSHostingView<TabBar> {
     override func otherMouseUp(with event: NSEvent) {
-        if event.buttonNumber == 2, let id = rootView.strip.hovered { rootView.close(id) } else { super.otherMouseUp(with: event) }
+        // A lone tab shows no pill, so a stale hover must not close it.
+        if event.buttonNumber == 2, rootView.strip.items.count > 1, let id = rootView.strip.hovered {
+            rootView.close(id)
+        } else {
+            super.otherMouseUp(with: event)
+        }
     }
 }

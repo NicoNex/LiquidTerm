@@ -9,20 +9,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     // when LiquidTerm is launched by opening a folder.
     func applicationWillFinishLaunching(_ notification: Notification) {
         Settings.registerDefaults()
-        IntegrationKey.registerDefaults()
-        TerminalTab.notify = Notifier.post
+        Notifier.start()
+        NSApp.servicesProvider = ServiceProvider()  // before launch ends, so a service launch finds it
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        Settings.applyAppearance()
-        hotKey.isEnabled = UserDefaults.standard.bool(forKey: IntegrationKey.globalHotKey)
-        NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil,
-                                               queue: .main) { [weak self] _ in
+        let sync = { [weak self] in
             Settings.applyAppearance()
-            self?.hotKey.isEnabled = UserDefaults.standard.bool(forKey: IntegrationKey.globalHotKey)
+            self?.hotKey.isEnabled = UserDefaults.standard.bool(forKey: Settings.Key.quickTerminal)
         }
+        sync()
+        NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil,
+                                               queue: .main) { _ in sync() }
         NSApp.mainMenu = buildMenu()
-        NSApp.servicesProvider = ServiceProvider()
         SecureKeyboardEntry.start()
         // Deferred so folders opened at launch (Dock drop, `open -a`) replace the default window.
         DispatchQueue.main.async {
@@ -48,7 +47,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        if !hasVisibleWindows { TerminalWindowController.open() }
+        // Minimized windows: let AppKit bring one back instead of opening another.
+        if TerminalWindowController.all.isEmpty { TerminalWindowController.open() }
         return true
     }
 
@@ -57,7 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     @objc func newTab(_ sender: Any?) { newWindow(sender) }
 
     @objc func selectTheme(_ sender: NSMenuItem) {
-        if let theme = Theme.all.first(where: { $0.name == sender.title }) { Theme.current = theme }
+        UserDefaults.standard.set(sender.title, forKey: Settings.Key.theme)
     }
 
     @objc func openThemesFolder(_ sender: Any?) {

@@ -1,5 +1,4 @@
 import AppKit
-import QuartzCore
 import SwiftUI
 
 /// A window whose background is Liquid Glass, holding several terminal tabs behind glass pills.
@@ -12,17 +11,15 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
     private var tabs: [TerminalTab] = []
     private var selected: TerminalTab? { tabs.first { $0.id == strip.selected } }
     private var applied: Settings?
-    private var lastOrigin = NSPoint.zero
-    private var lastMoveTime = CACurrentMediaTime()
+    private var observers: [NSObjectProtocol] = []
     private var closeConfirmed = false
     private var isQuick = false  // the drop-down window of the global hotkey
     private static var quick: TerminalWindowController?
 
     static func open(cwd: String? = nil) {
         let controller = TerminalWindowController()
-        all.append(controller)
         guard let window = controller.window else { return }
-        if let last = NSApp.keyWindow, last.windowController is TerminalWindowController {
+        if let last = NSApp.keyWindow, (last.windowController as? TerminalWindowController)?.isQuick == false {
             window.setFrame(last.frame.offsetBy(dx: 22, dy: -22), display: false)  // cascade
         } else {
             window.center()
@@ -34,7 +31,6 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
     /// Opens a window around a tab torn off another one; its shell keeps running.
     static func open(adopting tab: TerminalTab, at topLeft: NSPoint) {
         let controller = TerminalWindowController()
-        all.append(controller)
         controller.window?.setFrameTopLeftPoint(topLeft)
         controller.adopt(tab)
         controller.showWindow(nil)
@@ -58,6 +54,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         window.toolbarStyle = .unified
         super.init(window: window)
         window.delegate = self
+        Self.all.append(self)  // windowWillClose takes it out
 
         // Native Liquid Glass fills the window: it refracts whatever is behind the window at its
         // rounded edges, while the tint keeps the text readable.
@@ -88,10 +85,15 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
             stack.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -12),
             stack.topAnchor.constraint(equalTo: glass.topAnchor, constant: 48),  // just under the pills (centre 26, height 28)
         ])
-        stack.wantsLayer = true
 
-        NotificationCenter.default.addObserver(self, selector: #selector(applySettings),
-                                               name: UserDefaults.didChangeNotification, object: nil)
+        // On the main queue: defaults may change on any thread, and this touches views.
+        observers = [
+            NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil,
+                                                   queue: .main) { [weak self] _ in self?.applySettings() },
+            NSWorkspace.shared.notificationCenter.addObserver(
+                forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil,
+                queue: .main) { [weak self] _ in self?.applyGlass() },
+        ]
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -99,7 +101,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
     // MARK: Settings
 
     /// Reapplies only what changed: a font reset clears the selection and recolouring redraws everything.
-    @objc private func applySettings() {
+    private func applySettings() {
         let new = Settings.load()
         guard new != applied else { return }
         let old = applied
@@ -136,6 +138,9 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
     private func adopt(_ tab: TerminalTab) {
         tab.terminal.translatesAutoresizingMaskIntoConstraints = false
         stack.addSubview(tab.terminal)
+        // In a window, so the renderer is built once (before, it is rebuilt on moving in); falls back
+        // to CoreGraphics without Metal. Idempotent for tabs moved from another window.
+        try? tab.terminal.setUseMetal(true)
         NSLayoutConstraint.activate([
             tab.terminal.leadingAnchor.constraint(equalTo: stack.leadingAnchor),
             tab.terminal.trailingAnchor.constraint(equalTo: stack.trailingAnchor),
@@ -186,7 +191,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         guard let index = tabs.firstIndex(where: { $0.id == id }) else { return }
         let point = NSEvent.mouseLocation
         let target = Self.all.first {
-            guard $0 !== self, let frame = $0.window?.frame, $0.window?.isVisible == true else { return false }
+            guard $0 !== self, !$0.isQuick, let frame = $0.window?.frame, $0.window?.isVisible == true else { return false }
             return frame.contains(point) && point.y > frame.maxY - 52  // the titlebar band
         }
         if let target { target.adopt(tabs[index]) } else { Self.open(adopting: tabs[index], at: point) }
@@ -245,7 +250,8 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
 
     private func refreshStrip() {
         strip.items = tabs.map { TabStrip.Item(id: $0.id, title: $0.title) }
-        window?.title = selected?.title ?? "Terminal"  // for the Window menu and Mission Control
+        let title = selected?.title ?? "Terminal"  // for the Window menu and Mission Control
+        if window?.title != title { window?.title = title }
     }
 
     @objc func newTab(_ sender: Any?) { addTab(cwd: selected?.cwd) }
@@ -269,7 +275,10 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         tabs.forEach { $0.close() }
         tabs.removeAll()
-        NotificationCenter.default.removeObserver(self)
+        for o in observers {  // each lives in one of these two centres; removing from the other is a no-op
+            NotificationCenter.default.removeObserver(o)
+            NSWorkspace.shared.notificationCenter.removeObserver(o)
+        }
         TerminalWindowController.all.removeAll { $0 === self }
         if isQuick { Self.quick = nil }
     }
@@ -281,8 +290,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
     /// Windows, their frames and each tab's folder; scrollback is not kept, as in Terminal.app.
     static func saveSession() {
         let windows: [[String: Any]] = all.filter { !$0.isQuick }.compactMap { c in
-            guard let frame = c.window?.frame else { return nil }
-            return ["frame": NSStringFromRect(frame), "tabs": c.tabs.map(\.cwd),
+            return ["frame": c.window?.frameDescriptor ?? "", "tabs": c.tabs.map(\.cwd),
                     "selected": c.tabs.firstIndex { $0 === c.selected } ?? 0]
         }
         UserDefaults.standard.set(windows, forKey: sessionKey)
@@ -294,9 +302,10 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         for w in windows {
             guard let folders = w["tabs"] as? [String], !folders.isEmpty else { continue }
             let controller = TerminalWindowController()
-            all.append(controller)
-            controller.window?.setFrame(NSRectFromString(w["frame"] as? String ?? ""), display: false)
-            if controller.window?.frame.isEmpty != false { controller.window?.center() }
+            guard let window = controller.window else { continue }
+            window.setFrame(from: w["frame"] as? String ?? "")
+            // A window saved on a display that is gone comes back centred on this one.
+            if !NSScreen.screens.contains(where: { $0.visibleFrame.intersects(window.frame) }) { window.center() }
             let fm = FileManager.default
             folders.forEach { controller.addTab(cwd: fm.fileExists(atPath: $0) ? $0 : nil) }
             let index = w["selected"] as? Int ?? 0
@@ -313,6 +322,8 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
     static func toggleQuickTerminal() {
         if let quick, let window = quick.window, window.isKeyWindow {
             window.orderOut(nil)
+            // Give the keyboard back to the app the user came from, unless other windows remain.
+            if !all.contains(where: { $0.window?.isVisible == true }) { NSApp.hide(nil) }
             return
         }
         let controller = quick ?? {
@@ -321,8 +332,12 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
             c.window?.level = .floating
             c.window?.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
             c.addTab(cwd: nil)
-            all.append(c)
             quick = c
+            // Hides when another app takes over; Settings and alerts of this app leave it be.
+            c.observers.append(NotificationCenter.default.addObserver(
+                forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak c] _ in
+                c?.window?.orderOut(nil)
+            })
             return c
         }()
         let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
@@ -332,63 +347,5 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
                         display: false)
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
-    }
-
-    func windowDidResignKey(_ notification: Notification) {
-        // Only when another app takes over; Settings and alerts of this app leave it be.
-        if isQuick, !NSApp.isActive { window?.orderOut(nil) }
-    }
-
-    // MARK: Liquid drag
-
-    /// While the window is dragged, the terminal lags behind and stretches along the motion,
-    /// then springs back with a little overshoot, like liquid settling in the glass.
-    func windowDidMove(_ notification: Notification) {
-        guard let window, let layer = stack.layer else { return }
-        // Only real mouse drags wobble; tiling and full screen also move the window.
-        guard applied?.liquidDrag == true, NSEvent.pressedMouseButtons & 1 != 0,
-              !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
-            lastOrigin = window.frame.origin
-            return
-        }
-        let now = CACurrentMediaTime()
-        let dt = max(now - lastMoveTime, 1.0 / 240)
-        let dx = window.frame.origin.x - lastOrigin.x
-        let dy = window.frame.origin.y - lastOrigin.y
-        lastOrigin = window.frame.origin
-        lastMoveTime = now
-        guard dt < 0.1 else { return }  // first event of a new drag: no velocity yet
-
-        let target = LiquidDrag.transform(velocity: CGVector(dx: dx / dt, dy: dy / dt), size: layer.bounds.size)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        layer.transform = target
-        CATransaction.commit()
-
-        let spring = CASpringAnimation(keyPath: "transform")
-        spring.fromValue = target
-        spring.toValue = CATransform3DIdentity
-        spring.mass = 1
-        spring.stiffness = 170
-        spring.damping = 11
-        spring.duration = spring.settlingDuration
-        layer.add(spring, forKey: "liquid")
-        layer.transform = CATransform3DIdentity
-    }
-}
-
-enum LiquidDrag {
-    /// Maps window velocity (points/s) to an offset against the motion plus a stretch along it,
-    /// scaled around the layer's center. Clamped so fast flicks never wreck legibility.
-    static func transform(velocity v: CGVector, size: CGSize) -> CATransform3D {
-        let speed = hypot(v.dx, v.dy)
-        guard speed > 1, size.width > 0, size.height > 0 else { return CATransform3DIdentity }
-        let lag = min(speed * 0.006, 14)
-        let stretch = min(speed * 0.00002, 0.025)
-        let ux = v.dx / speed, uy = v.dy / speed
-        var t = CATransform3DMakeTranslation(size.width / 2 - ux * lag, size.height / 2 - uy * lag, 0)
-        t = CATransform3DScale(t, 1 + stretch * abs(ux) - stretch * abs(uy) / 2,
-                               1 + stretch * abs(uy) - stretch * abs(ux) / 2, 1)
-        return CATransform3DTranslate(t, -size.width / 2, -size.height / 2, 0)
     }
 }

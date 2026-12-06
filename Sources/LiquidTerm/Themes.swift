@@ -1,34 +1,16 @@
 import AppKit
 import SwiftTerm
 
-/// One color set: background, foreground, cursor, selection, then the 16 ANSI colors.
-struct Palette: Decodable {
+/// One color set as bare "rrggbb" hex: background, foreground, cursor, selection, then the 16 ANSI colors.
+struct Palette {
     let bg: String, fg: String, cursor: String, selection: String
     let ansi: [String]
 }
 
-struct Theme: Decodable {
+struct Theme {
     let name: String
     let light: Palette
     let dark: Palette
-
-    init(name: String, light: Palette, dark: Palette) {
-        self.name = name; self.light = light; self.dark = dark
-    }
-
-    /// A custom theme may give only "light" or only "dark"; it is then used in both modes.
-    init(from decoder: Decoder) throws {
-        enum K: CodingKey { case name, light, dark }
-        let c = try decoder.container(keyedBy: K.self)
-        name = try c.decode(String.self, forKey: .name)
-        let light = try c.decodeIfPresent(Palette.self, forKey: .light)
-        let dark = try c.decodeIfPresent(Palette.self, forKey: .dark)
-        guard let any = light ?? dark, [light, dark].allSatisfy({ $0 == nil || $0!.ansi.count == 16 }) else {
-            throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "needs light or dark with 16 ansi colors"))
-        }
-        self.light = light ?? any
-        self.dark = dark ?? any
-    }
 
     static let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("LiquidTerm/Themes", isDirectory: true)
@@ -53,19 +35,19 @@ struct Theme: Decodable {
         let name = url.deletingPathExtension().lastPathComponent
         let single: Palette
         switch url.pathExtension {
-        case "json": return try JSONDecoder().decode(Theme.self, from: Data(contentsOf: url))
+        case "json": return try Theme(json: Data(contentsOf: url))
         case "itermcolors": single = try Palette(itermcolors: Data(contentsOf: url))
         case "", "conf": single = try Palette(ghostty: String(contentsOf: url, encoding: .utf8))
         default: return nil
         }
-        return Theme(name: name, light: single, dark: single)
+        return Theme(name: name, single: single)
     }
 
     func palette(for appearance: NSAppearance) -> Palette {
         appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
     }
 
-    static let builtIn: [Theme] = [
+    private static let builtIn: [Theme] = [
         Theme(
             name: "Classic",
             light: Palette(bg: "ffffff", fg: "1d1d1f", cursor: "1d1d1f", selection: "b4d5fe", ansi: [
@@ -98,12 +80,7 @@ struct Theme: Decodable {
             dark: Palette(bg: "1a1b26", fg: "c0caf5", cursor: "c0caf5", selection: "33467c", ansi: [
                 "15161e", "f7768e", "9ece6a", "e0af68", "7aa2f7", "bb9af7", "7dcfff", "a9b1d6",
                 "414868", "f7768e", "9ece6a", "e0af68", "7aa2f7", "bb9af7", "7dcfff", "c0caf5"])),
-        Theme(
-            name: "Dracula",
-            light: Palette(bg: "282a36", fg: "f8f8f2", cursor: "f8f8f2", selection: "44475a", ansi: [
-                "21222c", "ff5555", "50fa7b", "f1fa8c", "bd93f9", "ff79c6", "8be9fd", "f8f8f2",
-                "6272a4", "ff6e6e", "69ff94", "ffffa5", "d6acff", "ff92df", "a4ffff", "ffffff"]),
-            dark: Palette(bg: "282a36", fg: "f8f8f2", cursor: "f8f8f2", selection: "44475a", ansi: [
+        Theme(name: "Dracula", single: Palette(bg: "282a36", fg: "f8f8f2", cursor: "f8f8f2", selection: "44475a", ansi: [
                 "21222c", "ff5555", "50fa7b", "f1fa8c", "bd93f9", "ff79c6", "8be9fd", "f8f8f2",
                 "6272a4", "ff6e6e", "69ff94", "ffffa5", "d6acff", "ff92df", "a4ffff", "ffffff"])),
         Theme(
@@ -182,8 +159,29 @@ struct Theme: Decodable {
 
     /// The theme picked in Settings or the View menu, shared by every window.
     static var current: Theme {
-        get { all.first { $0.name == UserDefaults.standard.string(forKey: Settings.Key.theme) } ?? all[0] }
-        set { UserDefaults.standard.set(newValue.name, forKey: Settings.Key.theme) }
+        let name = UserDefaults.standard.string(forKey: Settings.Key.theme)
+        return all.first { $0.name == name } ?? all[0]
+    }
+
+    /// Not all[0]: registering defaults must not load the themes folder that early.
+    static let defaultName = "Classic"
+}
+
+extension Theme {
+    init(name: String, single: Palette) { self.init(name: name, light: single, dark: single) }
+
+    /// {"name", "light", "dark"}, each palette {"bg", "fg", "cursor", "selection", "ansi": [16]};
+    /// one of light or dark may be missing, the other then serves both modes.
+    init(json: Data) throws {
+        struct Raw: Decodable { let bg, fg: String; let cursor, selection: String?; let ansi: [String] }
+        struct File: Decodable { let name: String; let light, dark: Raw? }
+        let file = try JSONDecoder().decode(File.self, from: json)
+        func palette(_ r: Raw?) throws -> Palette? {
+            try r.map { try Palette(checking: $0.bg, $0.fg, $0.cursor, $0.selection, $0.ansi) }
+        }
+        let light = try palette(file.light), dark = try palette(file.dark)
+        guard let any = light ?? dark else { throw CocoaError(.fileReadCorruptFile) }
+        self.init(name: file.name, light: light ?? any, dark: dark ?? any)
     }
 }
 
@@ -209,7 +207,8 @@ extension Palette {
         // shortcut: ignores "Color Space" and treats components as sRGB; convert if P3 themes look off.
         func color(_ key: String) -> String? {
             guard let c = plist[key] as? [String: Any] else { return nil }
-            let v = ["Red", "Green", "Blue"].compactMap { c["\($0) Component"] as? Double }
+            // isFinite: a <real>nan</real> would trap in Int() below.
+            let v = ["Red", "Green", "Blue"].compactMap { (c["\($0) Component"] as? Double).flatMap { $0.isFinite ? $0 : nil } }
             return v.count == 3 ? v.map { String(format: "%02x", Int((min(max($0, 0), 1) * 255).rounded())) }.joined() : nil
         }
         try self.init(checking: color("Background Color"), color("Foreground Color"), color("Cursor Color"),
@@ -217,7 +216,7 @@ extension Palette {
     }
 
     /// Validates hex colors; a missing cursor falls back to fg, a missing selection to bright black.
-    private init(checking bg: String?, _ fg: String?, _ cursor: String?, _ selection: String?, _ ansi: [String?]) throws {
+    fileprivate init(checking bg: String?, _ fg: String?, _ cursor: String?, _ selection: String?, _ ansi: [String?]) throws {
         func hex(_ s: String?) -> String? {
             guard let s else { return nil }
             let h = s.hasPrefix("#") ? String(s.dropFirst()) : s
@@ -231,9 +230,9 @@ extension Palette {
     }
 }
 
-/// "rrggbb" to 8-bit components; malformed input yields black.
+/// "rrggbb" (every Palette is validated) to 8-bit components.
 private func rgb(_ hex: String) -> (r: UInt16, g: UInt16, b: UInt16) {
-    let v = UInt32(hex.hasPrefix("#") ? String(hex.dropFirst()) : hex, radix: 16) ?? 0
+    let v = UInt32(hex, radix: 16) ?? 0
     return (UInt16(v >> 16 & 0xff), UInt16(v >> 8 & 0xff), UInt16(v & 0xff))
 }
 

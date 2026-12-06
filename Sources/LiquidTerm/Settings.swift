@@ -2,31 +2,35 @@ import AppKit
 import SwiftTerm
 import SwiftUI
 
-/// Every preference, stored in UserDefaults. Windows observe UserDefaults and reapply what changed,
+/// The per-window preferences, stored in UserDefaults (Key also names the app-wide ones). Windows
+/// observe UserDefaults and reapply what changed,
 /// so the menu items and the Settings window need no other wiring.
 struct Settings: Equatable {
     enum Key {
         static let theme = "theme", clearGlass = "clearGlass", glassOpacity = "glassOpacity"
         static let fontFamily = "fontFamily", fontSize = "fontSize"
-        static let optionAsMeta = "optionAsMeta", liquidDrag = "liquidDrag"
+        static let optionAsMeta = "optionAsMeta"
         static let appearance = "appearance"  // "auto", "light" or "dark"; app-wide, so not in Settings
         static let cursorShape = "cursorShape", cursorBlink = "cursorBlink", scrollback = "scrollback"
         static let bell = "bell", notifyLongCommands = "notifyLongCommands"
+        static let secureKeyboardEntry = "secureKeyboardEntry", quickTerminal = "globalHotKey"
     }
     static let defaultFontSize = 13.0
 
     var theme: String, clearGlass: Bool, glassOpacity: Double
     var fontFamily: String, fontSize: Double
-    var optionAsMeta: Bool, liquidDrag: Bool
+    var optionAsMeta: Bool
     var cursorShape: String, cursorBlink: Bool, scrollback: Int, bell: String
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
-            Key.theme: Theme.all[0].name, Key.clearGlass: false, Key.glassOpacity: 0.5,
+            Key.theme: Theme.defaultName, Key.clearGlass: false, Key.glassOpacity: 0.5,
             Key.fontFamily: "", Key.fontSize: defaultFontSize,
-            Key.optionAsMeta: false, Key.liquidDrag: true, Key.appearance: "auto",
-            Key.cursorShape: "Block", Key.cursorBlink: true, Key.scrollback: 10_000,
+            Key.optionAsMeta: false, Key.appearance: "auto",
+            Key.cursorShape: "Block", Key.cursorBlink: false, Key.scrollback: 10_000,
             Key.bell: BellStyle.sound.tagName, Key.notifyLongCommands: true,
+            // Off by default: Control-` is taken system-wide once on (VS Code uses it for its terminal).
+            Key.secureKeyboardEntry: false, Key.quickTerminal: false,
         ])
     }
 
@@ -36,7 +40,7 @@ struct Settings: Equatable {
             theme: d.string(forKey: Key.theme) ?? "", clearGlass: d.bool(forKey: Key.clearGlass),
             glassOpacity: d.double(forKey: Key.glassOpacity),
             fontFamily: d.string(forKey: Key.fontFamily) ?? "", fontSize: d.double(forKey: Key.fontSize),
-            optionAsMeta: d.bool(forKey: Key.optionAsMeta), liquidDrag: d.bool(forKey: Key.liquidDrag),
+            optionAsMeta: d.bool(forKey: Key.optionAsMeta),
             cursorShape: d.string(forKey: Key.cursorShape) ?? "", cursorBlink: d.bool(forKey: Key.cursorBlink),
             scrollback: d.integer(forKey: Key.scrollback), bell: d.string(forKey: Key.bell) ?? "")
     }
@@ -71,26 +75,30 @@ struct Settings: Equatable {
         if NSApp.appearance?.name != name { NSApp.appearance = name.flatMap(NSAppearance.init(named:)) }
     }
 
-    static let monospacedFamilies: [String] = NSFontManager.shared.availableFontFamilies.filter {
-        NSFont(name: $0, size: 12)?.isFixedPitch == true
-    }
+    /// One Core Text query (~8 ms) instead of opening every installed family (~165 ms).
+    static let monospacedFamilies: [String] = {
+        let traits = [kCTFontSymbolicTrait: CTFontSymbolicTraits.traitMonoSpace.rawValue]
+        let mono = CTFontDescriptorCreateWithAttributes([kCTFontTraitsAttribute: traits] as CFDictionary)
+        let found = CTFontCollectionCreateMatchingFontDescriptors(
+            CTFontCollectionCreateWithFontDescriptors([mono] as CFArray, nil)) as? [CTFontDescriptor] ?? []
+        return Set(found.compactMap { CTFontDescriptorCopyAttribute($0, kCTFontFamilyNameAttribute) as? String }).sorted()
+    }()
 }
 
 struct SettingsView: View {
     @AppStorage(Settings.Key.appearance) private var appearance = "auto"
-    @AppStorage(Settings.Key.theme) private var theme = Theme.all[0].name
+    @AppStorage(Settings.Key.theme) private var theme = Theme.defaultName
     @AppStorage(Settings.Key.clearGlass) private var clearGlass = false
     @AppStorage(Settings.Key.glassOpacity) private var glassOpacity = 0.5
     @AppStorage(Settings.Key.fontFamily) private var fontFamily = ""
     @AppStorage(Settings.Key.fontSize) private var fontSize = Settings.defaultFontSize
     @AppStorage(Settings.Key.optionAsMeta) private var optionAsMeta = false
-    @AppStorage(Settings.Key.liquidDrag) private var liquidDrag = true
     @AppStorage(Settings.Key.cursorShape) private var cursorShape = "Block"
-    @AppStorage(Settings.Key.cursorBlink) private var cursorBlink = true
+    @AppStorage(Settings.Key.cursorBlink) private var cursorBlink = false
     @AppStorage(Settings.Key.scrollback) private var scrollback = 10_000
     @AppStorage(Settings.Key.bell) private var bell = BellStyle.sound.tagName
     @AppStorage(Settings.Key.notifyLongCommands) private var notifyLongCommands = true
-    @AppStorage(IntegrationKey.globalHotKey) private var quickTerminal = true
+    @AppStorage(Settings.Key.quickTerminal) private var quickTerminal = false
 
     var body: some View {
         Form {
@@ -112,7 +120,6 @@ struct SettingsView: View {
                 LabeledContent("Opacity") {
                     Slider(value: $glassOpacity, in: 0.05...1)
                 }
-                Toggle("Liquid wobble while dragging", isOn: $liquidDrag)
             }
             Section("Text") {
                 Picker("Font", selection: $fontFamily) {
@@ -129,7 +136,7 @@ struct SettingsView: View {
             }
             Section("Terminal") {
                 Picker("Scrollback", selection: $scrollback) {
-                    ForEach([1_000, 10_000, 100_000, 1_000_000], id: \.self) { Text("\($0.formatted()) lines").tag($0) }
+                    ForEach([1_000, 10_000, 100_000], id: \.self) { Text("\($0.formatted()) lines").tag($0) }
                 }
                 Picker("Bell", selection: $bell) {
                     Text("Off").tag(BellStyle.none.tagName)

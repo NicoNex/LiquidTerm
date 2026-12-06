@@ -1,5 +1,6 @@
 import AppKit
 import SwiftTerm
+import Synchronization
 
 /// One tab: a shell running in a Metal-rendered terminal view.
 final class TerminalTab: NSObject, LocalProcessTerminalViewDelegate {
@@ -7,10 +8,8 @@ final class TerminalTab: NSObject, LocalProcessTerminalViewDelegate {
     let terminal: ThemedTerminalView
     private(set) var cwd: String
     private var oscTitle = ""
-    private var cwdCheckPending = false
+    private let checkPending = Atomic<Bool>(false)  // set on the output thread, so heavy output queues one check
     private var job: (pid: pid_t, name: String, start: Date)?  // the foreground command, if not the shell
-    /// Posts a desktop notification; main.swift points it at the app's notifier.
-    static var notify: (_ title: String, _ body: String) -> Void = { _, _ in }
     var onChange: (() -> Void)?
     var onExit: (() -> Void)?
 
@@ -24,34 +23,38 @@ final class TerminalTab: NSObject, LocalProcessTerminalViewDelegate {
         terminal = ThemedTerminalView(frame: .zero, options: Settings.load().terminalOptions)
         super.init()
         terminal.processDelegate = self
-        try? terminal.setUseMetal(true)  // falls back to CoreGraphics if Metal is unavailable
         // The account's login shell, as Terminal.app uses; $SHELL is unreliable when launched from Finder.
         let shell = getpwuid(getuid()).flatMap { String(cString: $0.pointee.pw_shell) } ?? "/bin/zsh"
-        var env = Terminal.getEnvironmentVariables(termName: "xterm-256color", trueColor: true)
-        env.append("TERM_PROGRAM=LiquidTerm")
+        // The app's own environment, as Terminal.app passes it: SSH_AUTH_SOCK (the Keychain ssh-agent),
+        // TMPDIR and the locale must reach the shell.
+        var vars = ProcessInfo.processInfo.environment.filter { !$0.key.hasPrefix("XPC_") && $0.key != "__CFBundleIdentifier" }
+        vars["TERM"] = "xterm-256color"
+        vars["COLORTERM"] = "truecolor"
+        vars["TERM_PROGRAM"] = "LiquidTerm"
+        vars["SHELL"] = shell
+        if vars["LANG"] == nil, let lang = Locale.current.language.languageCode?.identifier,
+           let region = Locale.current.region?.identifier {
+            vars["LANG"] = "\(lang)_\(region).UTF-8"
+        }
+        let env = vars.map { "\($0.key)=\($0.value)" }
         // A leading "-" in argv[0] makes the shell a login shell, as Terminal.app does.
         terminal.startProcess(executable: shell, environment: env,
                               execName: "-" + (shell as NSString).lastPathComponent, currentDirectory: self.cwd)
         // Most shells never send OSC 7, so after output settles read the folder from the process itself.
         terminal.setProcessOutputHandler { [weak self] in
-            DispatchQueue.main.async { self?.scheduleCwdCheck() }
+            guard let self, !checkPending.exchange(true, ordering: .acquiringAndReleasing) else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.checkForeground() }
         }
     }
 
-    private func scheduleCwdCheck() {
-        guard !cwdCheckPending else { return }
-        cwdCheckPending = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-            guard let self else { return }
-            cwdCheckPending = false
-            // The foreground job (e.g. a nested shell or vim), else the login shell.
-            let pid = foregroundPid
-            if let path = Self.workingDirectory(of: pid), path != cwd {
-                cwd = path
-                onChange?()
-            }
-            trackJob(pid)
+    private func checkForeground() {
+        checkPending.store(false, ordering: .releasing)
+        let pid = foregroundPid  // the foreground job (e.g. a nested shell or vim), else the login shell
+        if let path = Self.workingDirectory(of: pid), path != cwd {
+            cwd = path
+            onChange?()
         }
+        trackJob(pid)
     }
 
     private var foregroundPid: pid_t {
@@ -77,16 +80,16 @@ final class TerminalTab: NSObject, LocalProcessTerminalViewDelegate {
         let seen = NSApp.isActive && terminal.window?.isKeyWindow == true && !terminal.isHidden
         if !seen, Date().timeIntervalSince(finished.start) > 10,
            UserDefaults.standard.bool(forKey: Settings.Key.notifyLongCommands) {
-            Self.notify("\(finished.name) finished", "in \(title)")
+            Notifier.post(title: "\(finished.name) finished", body: "in \(title)")
         }
     }
 
-    static func processName(_ pid: pid_t) -> String? {
+    private static func processName(_ pid: pid_t) -> String? {
         var name = [CChar](repeating: 0, count: 256)
         return proc_name(pid, &name, UInt32(name.count)) > 0 ? String(cString: name) : nil
     }
 
-    static func workingDirectory(of pid: pid_t) -> String? {
+    private static func workingDirectory(of pid: pid_t) -> String? {
         var info = proc_vnodepathinfo()
         let size = Int32(MemoryLayout<proc_vnodepathinfo>.size)
         guard pid > 0, proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &info, size) == size else { return nil }
@@ -127,7 +130,7 @@ final class TerminalTab: NSObject, LocalProcessTerminalViewDelegate {
 
     /// OSC 9 / OSC 777 from programs (e.g. build tools); the text is untrusted, so it is only displayed.
     func notificationPosted(source: LocalProcessTerminalView, title: String, body: String) {
-        Self.notify(title.isEmpty ? self.title : title, body)
+        Notifier.post(title: title.isEmpty ? self.title : title, body: body)
     }
 }
 
@@ -155,8 +158,8 @@ final class ThemedTerminalView: LocalProcessTerminalView {
 
     @objc func clearScrollback(_ sender: Any?) {
         clearScrollback()
-        // Ctrl-L makes the shell redraw at the top; full-screen apps (alternate screen) must not get it.
-        if terminalInputStateSnapshot()?.isAlternateBuffer == false { send(txt: "\u{0C}") }
+        // Ctrl-L makes the shell redraw at the top; only the shell itself may get it, never a program's stdin.
+        if tcgetpgrp(process.childfd) == process.shellPid { send(txt: "\u{0C}") }
     }
 
     @objc func biggerFont(_ sender: Any?) { setFontSize(Settings.load().fontSize + 1) }
