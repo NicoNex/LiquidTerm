@@ -3,7 +3,8 @@ CONFIG  ?= release
 APP     := LiquidTerm.app
 DMG     := LiquidTerm.dmg
 VERSION ?= 0.1
-BIN     := .build/$(CONFIG)/LiquidTerm  # Apple silicon only
+# Apple silicon only.
+BIN     := .build/$(CONFIG)/LiquidTerm
 
 .PHONY: all app dmg run clean
 all: app
@@ -47,9 +48,7 @@ dmg: app
 	cp -R $(APP) .build/dmg/
 	ln -s /Applications .build/dmg/Applications
 	cp Resources/dmg-readme.txt ".build/dmg/Read Me First.txt"
-	@# diskutil image replaces the deprecated hdiutil create; hdiutil stays for systems without it.
-	diskutil image create from --format UDZO --volumeName LiquidTerm .build/dmg $(DMG) \
-	  || hdiutil create -volname LiquidTerm -srcfolder .build/dmg -fs APFS -format UDZO -ov $(DMG)
+	diskutil image create from --format UDZO --volumeName LiquidTerm .build/dmg $(DMG)
 
 run: app
 	open $(APP)

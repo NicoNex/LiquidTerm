@@ -23,7 +23,7 @@ The whole window is Apple's Liquid Glass, so your desktop shows through and bend
 
 Most terminals are an opaque rectangle, or a flat blur that washes out the text. LiquidTerm uses the native Liquid Glass material that macOS Tahoe introduced. It is the same glass that macOS uses for its own controls, so the terminal looks like part of the system rather than something pasted on top of it.
 
-- **Liquid Glass you can read.** The background is real `NSGlassEffectView` glass with lensing at the edges. A theme-coloured tint, whose opacity you set, keeps text crisp over any wallpaper. With Reduce Transparency turned on, the tint becomes solid.
+- **Liquid Glass you can read.** The background is real `NSGlassEffectView` glass with lensing at the edges. A theme-coloured layer, whose opacity you set, keeps text crisp over any wallpaper. With Reduce Transparency turned on, it becomes solid.
 - **GPU rendering.** Text is drawn with Metal through [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm), and output is parsed off the main thread. Tabs you aren't looking at don't draw, and an idle window does no work.
 - **Feels like Terminal.app.** ⌘T, ⌘W, ⌘1–9, ⌘K, ⌘F and the rest do what your fingers expect. The shell starts as a login shell, with your full environment: ssh-agent, locale and `TMPDIR`.
 - **Small and native.** About 1,400 lines of Swift: AppKit, SwiftUI and SwiftTerm. No Electron and no web view.
@@ -45,7 +45,7 @@ Most terminals are an opaque rectangle, or a flat blur that washes out the text.
 - **Auto, Light or Dark** mode. In Auto, every theme follows the system.
 - 14 built-in themes, each with a light and a dark variant where the family has one: Classic, Catppuccin, Gruvbox, Tokyo, Dracula, Nord, One, Solarized, Rosé Pine, Kanagawa, Everforest, GitHub, Ayu and Monokai Pro.
 - **Bring your own themes**: drop iTerm2 `.itermcolors` files, Ghostty theme files or JSON into the themes folder. The [iTerm2-Color-Schemes](https://github.com/mbadolato/iTerm2-Color-Schemes) collection works as-is.
-- Frosted or Clear glass, and a tint opacity slider. Changes apply live to every window.
+- Frosted or Clear glass, each with its own opacity, from almost clear to almost solid. Changes apply live to every window.
 
 ### Made for macOS
 - **Session restore**: windows, their positions and each tab's folder come back when you relaunch.
@@ -122,7 +122,7 @@ make dmg    # LiquidTerm.dmg, the drag-to-Applications disk image
 It is built around the Liquid Glass look and keeps Terminal.app's shortcuts and behaviour. It is deliberately small: there are no split panes, profiles or scripting. If you need those, iTerm2 and Ghostty are excellent.
 
 **Does the transparency hurt readability?**
-The glass is tinted with your theme's background, and you choose the tint's opacity. Frosted glass (the default) blurs what is behind it. Clear glass shows the background, and refracts it at the edges, more strongly. Light ANSI colours are given a minimum contrast so they stay legible on light themes.
+A layer in your theme's background colour sits over the glass, and you choose its opacity. Frosted glass (the default) blurs what is behind it. Clear glass shows the background, and refracts it at the edges, more strongly. Light ANSI colours are given a minimum contrast so they stay legible on light themes.
 
 **Why does macOS warn me the first time I open it?**
 Notarization needs a paid Apple Developer account. The app is signed ad hoc and built in public by GitHub Actions from this repository. See [Install](#install).

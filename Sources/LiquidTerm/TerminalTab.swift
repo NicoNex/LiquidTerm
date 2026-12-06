@@ -147,7 +147,7 @@ final class ThemedTerminalView: LocalProcessTerminalView {
         let p = Theme.current.palette(for: effectiveAppearance)
         installColors(p.ansi.map(SwiftTerm.Color.init(hex:)))
         nativeForegroundColor = NSColor(hex: p.fg)
-        nativeBackgroundColor = NSColor(hex: p.bg).withAlphaComponent(0)  // the tinted glass is the background
+        nativeBackgroundColor = NSColor(hex: p.bg).withAlphaComponent(0)  // the glass and its fill are the background
         minimumContrastRatio = 3  // keeps e.g. ANSI white legible on light themes
         caretColor = NSColor(hex: p.cursor)
         selectedTextBackgroundColor = NSColor(hex: p.selection)

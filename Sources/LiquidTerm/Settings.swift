@@ -8,7 +8,7 @@ import SwiftUI
 struct Settings: Equatable {
     enum Key {
         static let theme = "theme", clearGlass = "clearGlass"
-        static let glassOpacity = "glassOpacity", clearGlassOpacity = "clearGlassOpacity"  // one tint per style
+        static let glassOpacity = "glassOpacity", clearGlassOpacity = "clearGlassOpacity"  // one opacity per style
         static let fontFamily = "fontFamily", fontSize = "fontSize"
         static let optionAsMeta = "optionAsMeta"
         static let appearance = "appearance"  // "auto", "light" or "dark"; app-wide, so not in Settings

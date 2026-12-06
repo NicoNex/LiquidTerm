@@ -58,7 +58,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         Self.all.append(self)  // windowWillClose takes it out
 
         // Native Liquid Glass fills the window: it refracts whatever is behind the window at its
-        // rounded edges, while the tint keeps the text readable.
+        // rounded edges, while a theme-coloured fill over it keeps the text readable.
         glass.cornerRadius = 16
         window.contentView = glass
         glass.contentView = content
@@ -130,7 +130,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
         let bg = NSColor(hex: Theme.current.palette(for: terminal.effectiveAppearance).bg)
         // The glass's tint only colours it and barely changes how much shows through, so a fill
-        // over the glass sets the opacity, linearly. Reduce Transparency makes it solid.
+        // over the glass sets the opacity. Reduce Transparency makes it solid.
         glass.tintColor = bg.withAlphaComponent(0.3)
         content.layer?.backgroundColor = bg.withAlphaComponent(reduce ? 1 : applied?.glassOpacity ?? 0.5).cgColor
     }
