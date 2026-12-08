@@ -43,8 +43,8 @@ Most terminals are an opaque rectangle, or a flat blur that washes out the text.
 
 ### Themes, light and dark
 - **Auto, Light or Dark** mode. In Auto, every theme follows the system.
-- 14 built-in themes, each with a light and a dark variant where the family has one: Classic, Catppuccin, Gruvbox, Tokyo, Dracula, Nord, One, Solarized, Rosé Pine, Kanagawa, Everforest, GitHub, Ayu and Monokai Pro.
-- **Bring your own themes**: drop iTerm2 `.itermcolors` files, Ghostty theme files or JSON into the themes folder. The [iTerm2-Color-Schemes](https://github.com/mbadolato/iTerm2-Color-Schemes) collection works as-is.
+- 15 built-in themes, each with a light and a dark variant where the family has one: Classic, Catppuccin, Gruvbox, Tokyo, Dracula, Nord, One, Solarized, Rosé Pine, Kanagawa, Everforest, GitHub, Ayu, Monokai Pro and Sea Shells.
+- **Bring your own themes**: drop macOS Terminal `.terminal` profiles, iTerm2 `.itermcolors` files, Ghostty theme files or JSON into the themes folder. The [iTerm2-Color-Schemes](https://github.com/mbadolato/iTerm2-Color-Schemes) collection works as-is.
 - Frosted or Clear glass, each with its own opacity, from almost clear to almost solid. Changes apply live to every window.
 
 ### Made for macOS
@@ -89,8 +89,9 @@ The disk image includes a *Read Me First* file with the same steps.
 
 ## Custom themes
 
-Open **View › Theme › Open Themes Folder** (`~/Library/Application Support/LiquidTerm/Themes/`), add files, then relaunch LiquidTerm. The file name is the theme name.
+Open **View › Theme › Open Themes Folder** (`~/Library/Application Support/LiquidTerm/Themes/`), add files, then relaunch LiquidTerm. The file name is the theme name. A file named like a built-in theme replaces it.
 
+- `.terminal`: profiles exported from macOS Terminal. Only their colours are used.
 - `.itermcolors`: iTerm2 colour schemes.
 - No extension, or `.conf`: Ghostty themes.
 - `.json`: give `light`, `dark` or both. A theme with only one of them uses it in both modes.

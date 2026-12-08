@@ -16,8 +16,10 @@ struct Theme {
         .appendingPathComponent("LiquidTerm/Themes", isDirectory: true)
 
     /// Built-in themes, then every valid theme file in the themes folder (read once at launch):
-    /// *.json, *.itermcolors, or Ghostty themes (no extension or *.conf).
-    static let all: [Theme] = builtIn + custom()
+    /// *.json, *.itermcolors, *.terminal, or Ghostty themes (no extension or *.conf). A file replaces the theme of the same name.
+    static let all: [Theme] = custom().reduce(into: builtIn) { all, theme in
+        if let i = all.firstIndex(where: { $0.name == theme.name }) { all[i] = theme } else { all.append(theme) }
+    }
 
     private static func custom() -> [Theme] {
         let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil,
@@ -37,6 +39,7 @@ struct Theme {
         switch url.pathExtension {
         case "json": return try Theme(json: Data(contentsOf: url))
         case "itermcolors": single = try Palette(itermcolors: Data(contentsOf: url))
+        case "terminal": return try Theme(name: name, terminal: Data(contentsOf: url))
         case "", "conf": single = try Palette(ghostty: String(contentsOf: url, encoding: .utf8))
         default: return nil
         }
@@ -155,6 +158,9 @@ struct Theme {
             dark: Palette(bg: "2d2a2e", fg: "fcfcfa", cursor: "c1c0c0", selection: "5b595c", ansi: [
                 "2d2a2e", "ff6188", "a9dc76", "ffd866", "fc9867", "ab9df2", "78dce8", "fcfcfa",
                 "727072", "ff6188", "a9dc76", "ffd866", "fc9867", "ab9df2", "78dce8", "fcfcfa"])),
+        Theme(name: "Sea Shells", single: Palette(bg: "09141b", fg: "deb88d", cursor: "fca02f", selection: "1e4962", ansi: [
+                "17384c", "d15123", "027c9b", "fca02f", "1e4950", "68d4f1", "50a3b5", "deb88d",
+                "434b53", "d48678", "628d98", "fdd39f", "1bbcdd", "bbe3ee", "87acb4", "fee4ce"])),
     ]
 
     /// The theme picked in Settings or the View menu, shared by every window.
@@ -183,6 +189,45 @@ extension Theme {
         guard let any = light ?? dark else { throw CocoaError(.fileReadCorruptFile) }
         self.init(name: file.name, light: light ?? any, dark: dark ?? any)
     }
+
+    /// Terminal.app profile: a plist of archived NSColors. Classic fills in the colors it omits: both variants
+    /// if it sets neither background nor text (like Basic), otherwise the one that suits the color it sets.
+    init(name: String, terminal data: Data) throws {
+        let plist = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] ?? [:]
+        guard plist["type"] as? String == "Window Settings" else { throw CocoaError(.fileReadCorruptFile) }
+        /// A translucent color is blended over `under`, if given.
+        func color(_ key: String, over under: String? = nil) throws -> String? {
+            guard let value = plist[key] else { return nil }
+            guard let archive = value as? Data,
+                  let c = try NSKeyedUnarchiver.unarchivedObject(ofClass: NSColor.self, from: archive)?.usingColorSpace(.sRGB)
+            else { throw CocoaError(.fileReadCorruptFile) }
+            let u = under.map(NSColor.init(hex:)) ?? c, a = c.alphaComponent
+            let mixed = [(c.redComponent, u.redComponent), (c.greenComponent, u.greenComponent), (c.blueComponent, u.blueComponent)]
+                .map { Double($0 * a + $1 * (1 - a)) }
+            guard let blended = hex(mixed) else { throw CocoaError(.fileReadCorruptFile) }
+            return blended
+        }
+        let bg = try color("BackgroundColor"), fg = try color("TextColor")
+        let names = ["Black", "Red", "Green", "Yellow", "Blue", "Magenta", "Cyan", "White"]
+        let keys = names.map { "ANSI\($0)Color" } + names.map { "ANSIBright\($0)Color" }
+        func palette(_ base: Palette) throws -> Palette {
+            let bg = bg ?? base.bg
+            return try Palette(checking: bg, fg ?? base.fg, color("CursorColor", over: bg),
+                               color("SelectionColor", over: bg) ?? base.selection,
+                               zip(keys, base.ansi).map { try color($0) ?? $1 })
+        }
+        let classic = Theme.builtIn[0]
+        if let isDark = bg.map(Theme.isDark) ?? fg.map({ !Theme.isDark($0) }) {
+            self.init(name: name, single: try palette(isDark ? classic.dark : classic.light))
+        } else {
+            self.init(name: name, light: try palette(classic.light), dark: try palette(classic.dark))
+        }
+    }
+
+    private static func isDark(_ hex: String) -> Bool {
+        let c = rgb(hex)
+        return 0.299 * Double(c.r) + 0.587 * Double(c.g) + 0.114 * Double(c.b) < 128
+    }
 }
 
 extension Palette {
@@ -207,9 +252,7 @@ extension Palette {
         // shortcut: ignores "Color Space" and treats components as sRGB; convert if P3 themes look off.
         func color(_ key: String) -> String? {
             guard let c = plist[key] as? [String: Any] else { return nil }
-            // isFinite: a <real>nan</real> would trap in Int() below.
-            let v = ["Red", "Green", "Blue"].compactMap { (c["\($0) Component"] as? Double).flatMap { $0.isFinite ? $0 : nil } }
-            return v.count == 3 ? v.map { String(format: "%02x", Int((min(max($0, 0), 1) * 255).rounded())) }.joined() : nil
+            return hex(["Red", "Green", "Blue"].compactMap { c["\($0) Component"] as? Double })
         }
         try self.init(checking: color("Background Color"), color("Foreground Color"), color("Cursor Color"),
                       color("Selection Color"), (0..<16).map { color("Ansi \($0) Color") })
@@ -228,6 +271,12 @@ extension Palette {
         }
         self.init(bg: bg, fg: fg, cursor: hex(cursor) ?? fg, selection: hex(selection) ?? a[8], ansi: a)
     }
+}
+
+/// Three components in 0–1 to "rrggbb"; nil if any is missing, or not finite (it would trap in Int()).
+private func hex(_ v: [Double]) -> String? {
+    guard v.count == 3, v.allSatisfy(\.isFinite) else { return nil }
+    return v.map { String(format: "%02x", Int((min(max($0, 0), 1) * 255).rounded())) }.joined()
 }
 
 /// "rrggbb" (every Palette is validated) to 8-bit components.
