@@ -15,7 +15,7 @@ The whole window is Apple's Liquid Glass, so your desktop shows through and bend
 [![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue.svg)](LICENSE)
 ![Platform: macOS 26+ on Apple silicon](https://img.shields.io/badge/macOS_26+-Apple_silicon-0A84FF?logo=apple&logoColor=white)
 
-<img src="docs/screenshots/frosted-dark.jpg" alt="LiquidTerm terminal window with frosted Liquid Glass over a colourful wallpaper, Catppuccin theme, three tabs" width="880">
+<img src="docs/screenshots/clear-glass.jpg" alt="LiquidTerm window of clear Liquid Glass over vivid glowing ribbons, which bend and refract at its edges, Dracula theme, three tabs" width="880">
 
 </div>
 
@@ -26,16 +26,18 @@ Most terminals are an opaque rectangle, or a flat blur that washes out the text.
 - **Liquid Glass you can read.** The background is real `NSGlassEffectView` glass with lensing at the edges. A theme-coloured layer, whose opacity you set, keeps text crisp over any wallpaper. With Reduce Transparency turned on, it becomes solid.
 - **GPU rendering.** Text is drawn with Metal through [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm), and output is parsed off the main thread. Tabs you aren't looking at don't draw, and an idle window does no work.
 - **Feels like Terminal.app.** ⌘T, ⌘W, ⌘1–9, ⌘K, ⌘F and the rest do what your fingers expect. The shell starts as a login shell, with your full environment: ssh-agent, locale and `TMPDIR`.
-- **Small and native.** About 1,400 lines of Swift: AppKit, SwiftUI and SwiftTerm. No Electron and no web view.
+- **Small and native.** About 1,600 lines of Swift: AppKit, SwiftUI and SwiftTerm. No Electron and no web view.
 
-| Frosted glass | Clear glass | Light mode |
+<p align="center"><img src="docs/screenshots/clear-light.jpg" alt="Clear Liquid Glass terminal in light mode, GitHub theme: the ribbons behind it stay sharp and bend at the window's edges" width="880"></p>
+
+| Clear glass, almost no fill | Frosted glass | Frosted, light mode |
 |---|---|---|
-| <img src="docs/screenshots/frosted-dark.jpg" alt="Frosted Liquid Glass terminal, dark mode"> | <img src="docs/screenshots/clear-glass.jpg" alt="Clear Liquid Glass terminal showing edge refraction"> | <img src="docs/screenshots/light-mode.jpg" alt="LiquidTerm in light mode with the GitHub theme"> |
+| <img src="docs/screenshots/clear-tokyo.jpg" alt="Clear Liquid Glass terminal with the Tokyo theme and almost no fill"> | <img src="docs/screenshots/frosted-dark.jpg" alt="Frosted Liquid Glass terminal with no fill, Dracula theme: the wallpaper blurs inside and the orb on the edge is cut sharp by the rim"> | <img src="docs/screenshots/light-mode.jpg" alt="Frosted Liquid Glass terminal in light mode with the GitHub theme"> |
 
 ## Features
 
 ### Glass tabs
-- Tabs are glass pills just under the titlebar. When you switch tabs, the glass slides from one pill to the next. With a single tab, no pills are shown.
+- Tabs are glass pills on their own row under the titlebar, so the titlebar stays free to drag, and double-clicking it zooms the window (or whatever your system setting says). When you switch tabs, the glass slides from one pill to the next. With a single tab, no pills are shown.
 - Drag a pill to reorder it. Drag it away from the bar to tear it into its own window, or drop it on another window's tab bar to move it there.
 - **Window › Move Tab to New Window** and **Window › Merge All Windows**.
 - Middle-click a tab to close it.
@@ -52,7 +54,8 @@ Most terminals are an opaque rectangle, or a flat blur that washes out the text.
 - **Close safety**: closing a tab, a window or the app asks first if a program such as ssh, vim or a build is still running.
 - **Quick terminal**: press Control-` in any app to drop a terminal down from the top of the screen. Turn it on in Settings.
 - **Notifications** when a command longer than 10 seconds finishes while you are looking elsewhere, and for programs that send OSC 9 or OSC 777 notifications.
-- **Finder integration**: right-click a folder › Services › *New LiquidTerm Window Here*. You can also drop a folder on the Dock icon, or run `open -a LiquidTerm ~/project`.
+- **Finder integration**: right-click a folder › Services › *New LiquidTerm Window Here*. You can also drop a folder on the Dock icon, or run `open -a LiquidTerm ~/project`. The Dock menu has **New Window**.
+- **Drop files on the terminal** to type their paths, escaped for the shell, as Terminal.app does.
 - **Secure Keyboard Entry** (LiquidTerm menu): stops other apps from reading your keystrokes while you type passwords.
 - Bell: off, sound, flash, or both. When LiquidTerm is in the background, the bell bounces its Dock icon once.
 - Block, bar or underline cursor, optional blinking, scrollback size, any monospaced font.
