@@ -161,6 +161,37 @@ final class ThemedTerminalView: LocalProcessTerminalView {
         onThemeApplied?()
     }
 
+    // MARK: Dropped files, typed as shell-escaped paths like Terminal.app
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        registerForDraggedTypes([.fileURL])
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        sender.draggingPasteboard.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) ? .copy : []
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        guard let urls = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self],
+                                                               options: [.urlReadingFileURLsOnly: true]) as? [URL],
+              !urls.isEmpty else { return false }
+        pasteText(urls.map { Self.shellEscaped($0.path) + " " }.joined())
+        return true
+    }
+
+    /// Backslash before every character the shell could read as syntax (spaces, quotes, $, ...).
+    static func shellEscaped(_ path: String) -> String {
+        // A backslash can't carry a newline or other control character; $'...' (zsh, bash) can, as \xNN.
+        if path.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F }) {
+            return "$'" + path.unicodeScalars.map { c in
+                c.value < 0x20 || c.value == 0x7F ? String(format: "\\x%02x", c.value)
+                    : c == "'" || c == "\\" ? "\\\(c)" : String(c)
+            }.joined() + "'"
+        }
+        return String(path.flatMap { $0.isLetter || $0.isNumber || "/._-+,:@%".contains($0) ? [$0] : ["\\", $0] })
+    }
+
     // MARK: Terminal.app shortcuts the view doesn't already handle
 
     @objc func clearScrollback(_ sender: Any?) {
